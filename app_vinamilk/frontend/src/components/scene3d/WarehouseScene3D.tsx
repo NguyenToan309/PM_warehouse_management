@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Html, Line, OrbitControls, PerformanceMonitor } from "@react-three/drei";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
@@ -87,6 +87,8 @@ function FlowPalletActor({
   const lastStageRef = useRef<FlowStage | null>(null);
   const lastRfidRef = useRef(false);
   const lastAuditRef = useRef(false);
+  const onStageChangeRef = useRef(onStageChange);
+  onStageChangeRef.current = onStageChange;
 
   const hdpeGeo = useMemo(() => createHdpePalletGeometry(), []);
   const cartonGeo = useMemo(() => createMilkCartonStackGeometry(), []);
@@ -104,7 +106,7 @@ function FlowPalletActor({
       lastStageRef.current = null;
       lastRfidRef.current = false;
       lastAuditRef.current = false;
-      onStageChange(null, false, false);
+      onStageChangeRef.current(null, false, false);
       return;
     }
     const targetCellId = demoTask.targetLocation
@@ -117,8 +119,8 @@ function FlowPalletActor({
     );
     jobRef.current = created;
     lastStageRef.current = created.stage;
-    onStageChange(created.stage, false, false);
-  }, [demoTask, replayNonce, activeFlowPoseRef, onStageChange]);
+    onStageChangeRef.current(created.stage, false, false);
+  }, [demoTask, replayNonce, activeFlowPoseRef]);
 
   useFrame(({ clock }, delta) => {
     const grp = groupRef.current;
@@ -162,7 +164,7 @@ function FlowPalletActor({
       lastStageRef.current = jobRef.current.stage;
       lastRfidRef.current = pose.rfidFlash;
       lastAuditRef.current = pose.auditPulse;
-      onStageChange(jobRef.current.stage, pose.rfidFlash, pose.auditPulse);
+      onStageChangeRef.current(jobRef.current.stage, pose.rfidFlash, pose.auditPulse);
     }
   });
 
@@ -364,6 +366,14 @@ export function WarehouseScene3D({
   const materials = useMemo(() => createWarehouseMaterials(), []);
   useEffect(() => () => materials.dispose(), [materials]);
 
+  const handleStageChange = useCallback(
+    (st: FlowStage | null, flash: boolean, _audit: boolean) => {
+      setActiveStage(st);
+      setRfidFlash(flash);
+    },
+    []
+  );
+
   // Re-enable Follow-Cam automatically whenever user clicks Demo Nhập / Demo Xuất
   useEffect(() => {
     if (demoTask) {
@@ -498,10 +508,7 @@ export function WarehouseScene3D({
             speed={speed}
             materials={materials}
             activeFlowPoseRef={activeFlowPoseRef}
-            onStageChange={(st, flash, _audit) => {
-              setActiveStage(st);
-              setRfidFlash(flash);
-            }}
+            onStageChange={handleStageChange}
           />
 
           <Effects quality={effectiveQuality} />
@@ -556,9 +563,9 @@ export function WarehouseScene3D({
         </select>
       </div>
 
-      {/* Live 4-Step / 6-Stage Demo Mission HUD */}
+      {/* Live 4-Step / 6-Stage Demo Mission HUD (positioned cleanly above legend, zero overlap with preset bar) */}
       {demoTask && activeStage && (
-        <div className="absolute left-3 top-16 max-w-[94%] space-y-2 rounded-xl border border-sky-200 bg-slate-900/90 p-3 text-white shadow-lg backdrop-blur-sm">
+        <div className="absolute bottom-14 left-3 max-w-[94%] space-y-2 rounded-xl border border-sky-200 bg-slate-900/92 p-3 text-white shadow-lg backdrop-blur-sm">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-xs font-bold">
               <span
