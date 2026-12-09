@@ -11,6 +11,7 @@ import {
   resolveCellLayout,
   type CellLayout,
 } from "../layout";
+import { createHdpePalletGeometry, createMilkCartonStackGeometry } from "../geometries";
 import type { WarehouseMaterialLibrary } from "../materials";
 
 interface PalletsProps {
@@ -19,6 +20,7 @@ interface PalletsProps {
   matchedLocationIds: Set<number>;
   colorMode: SceneColorMode;
   levelFilter: string;
+  hiddenCellId?: string | null;
   materials: WarehouseMaterialLibrary;
   onSelectLocation: (loc: WarehouseLocation) => void;
 }
@@ -33,6 +35,7 @@ export function Pallets({
   matchedLocationIds,
   colorMode,
   levelFilter,
+  hiddenCellId = null,
   materials,
   onSelectLocation,
 }: PalletsProps) {
@@ -41,6 +44,16 @@ export function Pallets({
   const slotPadRef = useRef<THREE.InstancedMesh>(null);
 
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+
+  const hdpeGeo = useMemo(() => createHdpePalletGeometry(), []);
+  const cartonGeo = useMemo(() => createMilkCartonStackGeometry(), []);
+
+  useEffect(() => {
+    return () => {
+      hdpeGeo.dispose();
+      cartonGeo.dispose();
+    };
+  }, [hdpeGeo, cartonGeo]);
 
   const locByIndex = useMemo(() => {
     const arr: Array<WarehouseLocation | undefined> = new Array(CELL_LAYOUTS.length).fill(undefined);
@@ -70,7 +83,8 @@ export function Pallets({
       const cell = CELL_LAYOUTS[i];
       const loc = locByIndex[i];
       const levelVisible = levelFilter === "ALL" || cell.level === levelFilter;
-      const hasCargo = Boolean(loc?.lot) && levelVisible;
+      const isTransferredOut = hiddenCellId !== null && cell.cellId === hiddenCellId;
+      const hasCargo = Boolean(loc?.lot) && levelVisible && !isTransferredOut;
 
       // 1. HDPE Pallet + 2. Dairy Cargo (scaled to 0 if empty or filtered)
       if (hasCargo) {
@@ -117,7 +131,7 @@ export function Pallets({
     if (cargoRef.current.instanceColor) cargoRef.current.instanceColor.needsUpdate = true;
     slotPadRef.current.instanceMatrix.needsUpdate = true;
     if (slotPadRef.current.instanceColor) slotPadRef.current.instanceColor.needsUpdate = true;
-  }, [locByIndex, colorMode, levelFilter]);
+  }, [locByIndex, colorMode, levelFilter, hiddenCellId]);
 
   const handleClick = (e: ThreeEvent<MouseEvent>) => {
     e.stopPropagation();
@@ -159,33 +173,27 @@ export function Pallets({
 
   return (
     <group>
-      {/* 1. Hygienic Blue HDPE Pallet Bases */}
+      {/* 1. Hygienic Blue HDPE Pallet Bases (Detailed Runners & Fork Slots) */}
       <instancedMesh
         ref={palletRef}
-        args={[undefined, undefined, CELL_LAYOUTS.length]}
-        material={materials.hdpePallet}
+        args={[hdpeGeo, materials.hdpePallet, CELL_LAYOUTS.length]}
         castShadow
         receiveShadow
         onClick={handleClick}
         onPointerMove={handlePointerMove}
         onPointerOut={handlePointerOut}
-      >
-        <boxGeometry args={[PALLET_SIZE.x, PALLET_SIZE.y, PALLET_SIZE.z]} />
-      </instancedMesh>
+      />
 
-      {/* 2. Dairy Carton Cargo Stacks */}
+      {/* 2. 2x2x2 Dairy Carton Cargo Stacks */}
       <instancedMesh
         ref={cargoRef}
-        args={[undefined, undefined, CELL_LAYOUTS.length]}
-        material={materials.cargoBoxBase}
+        args={[cartonGeo, materials.cargoBoxBase, CELL_LAYOUTS.length]}
         castShadow
         receiveShadow
         onClick={handleClick}
         onPointerMove={handlePointerMove}
         onPointerOut={handlePointerOut}
-      >
-        <boxGeometry args={[CARGO_SIZE.x, CARGO_SIZE.y, CARGO_SIZE.z]} />
-      </instancedMesh>
+      />
 
       {/* 3. Subtle Rack Slot Pads (allows clicking empty/locked positions) */}
       <instancedMesh

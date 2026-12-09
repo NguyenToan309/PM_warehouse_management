@@ -53,10 +53,25 @@ function RgvCar({
 
   return (
     <group ref={ref} position={[(xMin + xMax) / 2, 0.26, RGV_RAIL_Z]}>
+      {/* 4 Flanged Rail Wheels */}
+      {[-0.55, 0.55].map((wx) =>
+        [-0.36, 0.36].map((wz) => (
+          <mesh key={`${wx}-${wz}`} position={[wx, -0.1, wz]} rotation={[Math.PI / 2, 0, 0]}>
+            <cylinderGeometry args={[0.09, 0.09, 0.12, 12]} />
+            <meshStandardMaterial color="#20252B" roughness={0.85} />
+          </mesh>
+        ))
+      )}
       <mesh material={materials.craneCarriageYellow} castShadow>
-        <boxGeometry args={[1.55, 0.22, 1.2]} />
+        <boxGeometry args={[1.55, 0.2, 1.2]} />
       </mesh>
-      <mesh position={[0, 0.14, 0]} material={materials.galvanizedSteel}>
+      {/* End Safety Bumpers */}
+      {[-0.8, 0.8].map((bx) => (
+        <mesh key={bx} position={[bx, 0, 0]} material={materials.vinamilkNavy}>
+          <boxGeometry args={[0.06, 0.16, 1.15]} />
+        </mesh>
+      ))}
+      <mesh position={[0, 0.13, 0]} material={materials.galvanizedSteel}>
         <boxGeometry args={[1.35, 0.06, 1.05]} />
       </mesh>
       <mesh ref={cargoRef} position={[0, 0.58, 0]} castShadow>

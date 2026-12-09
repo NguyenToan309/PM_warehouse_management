@@ -11,6 +11,16 @@ import {
 import type { WarehouseMaterialLibrary } from "../materials";
 import type { FlowPose } from "../flow/flowMachine";
 
+export type CraneState =
+  | "IDLE"
+  | "MOVING_Z"
+  | "LIFTING_Y"
+  | "EXTENDING_FORK"
+  | "PICKING"
+  | "RETRACTING_FORK"
+  | "LOWERING_Y"
+  | "RETURNING";
+
 interface CranesProps {
   materials: WarehouseMaterialLibrary;
   isPlaying: boolean;
@@ -43,7 +53,7 @@ function SingleCrane({
 }) {
   const craneRef = useRef<THREE.Group>(null);
   const carriageRef = useRef<THREE.Group>(null);
-  const forksRef = useRef<THREE.Mesh>(null);
+  const forksRef = useRef<THREE.Group>(null);
   const idleCargoRef = useRef<THREE.Group>(null);
 
   const phaseOffset = aisleIndex * 1.55;
@@ -123,30 +133,63 @@ function SingleCrane({
 
       {/* SSI SCHAEFER Exyz Twin-Mast Crane */}
       <group ref={craneRef} position={[craneX, 0, 4.2]}>
-        {/* Lower Drive Bogie */}
-        <mesh position={[0, 0.2, 0]} material={materials.craneCarriageYellow} castShadow>
-          <boxGeometry args={[0.85, 0.28, 1.55]} />
+        {/* Flanged Rail Wheels */}
+        {[-0.58, 0.58].map((wz) => (
+          <mesh key={wz} position={[0, 0.1, wz]} rotation={[0, 0, Math.PI / 2]}>
+            <cylinderGeometry args={[0.1, 0.1, 0.28, 12]} />
+            <meshStandardMaterial color="#20252B" roughness={0.85} />
+          </mesh>
+        ))}
+        {/* Lower Drive Bogie + Control Cabinet */}
+        <mesh position={[0, 0.24, 0]} material={materials.craneCarriageYellow} castShadow>
+          <boxGeometry args={[0.82, 0.24, 1.55]} />
         </mesh>
-        {/* Top Guide Bogie */}
+        <mesh position={[0, 0.62, -0.58]} material={materials.vinamilkNavy} castShadow>
+          <boxGeometry args={[0.52, 0.58, 0.34]} />
+        </mesh>
+        {/* Top Guide Bogie + Status Beacon */}
         <mesh position={[0, CRANE_RAIL_Y_TOP - 0.12, 0]} material={materials.vinamilkNavy}>
-          <boxGeometry args={[0.55, 0.18, 1.15]} />
+          <boxGeometry args={[0.56, 0.18, 1.15]} />
         </mesh>
-        {/* Twin Steel Masts */}
+        <mesh position={[0, CRANE_RAIL_Y_TOP + 0.08, 0]}>
+          <cylinderGeometry args={[0.07, 0.07, 0.16, 10]} />
+          <meshStandardMaterial color="#f59e0b" emissive="#f59e0b" emissiveIntensity={1.6} />
+        </mesh>
+        {/* Twin Steel Masts + Horizontal/Diagonal Lattice Bracing */}
         <mesh position={[0, 4.75, -0.3]} material={materials.craneFrame} castShadow>
-          <boxGeometry args={[0.16, 9.1, 0.18]} />
+          <boxGeometry args={[0.15, 9.1, 0.17]} />
         </mesh>
         <mesh position={[0, 4.75, 0.3]} material={materials.craneFrame} castShadow>
-          <boxGeometry args={[0.16, 9.1, 0.18]} />
+          <boxGeometry args={[0.15, 9.1, 0.17]} />
         </mesh>
+        {[1.2, 2.6, 4.0, 5.4, 6.8, 8.2].map((my, idx) => (
+          <group key={my}>
+            <mesh position={[0, my, 0]} material={materials.galvanizedSteel}>
+              <boxGeometry args={[0.12, 0.06, 0.62]} />
+            </mesh>
+            <mesh
+              position={[0, my + 0.7, 0]}
+              rotation={[idx % 2 === 0 ? 0.42 : -0.42, 0, 0]}
+              material={materials.galvanizedSteel}
+            >
+              <boxGeometry args={[0.07, 1.55, 0.05]} />
+            </mesh>
+          </group>
+        ))}
 
-        {/* Hoisting Carriage + Telescopic Shuttle Forks */}
+        {/* Hoisting Carriage + Twin Telescopic Steel Forks */}
         <group ref={carriageRef} position={[0, 2.0, 0]}>
           <mesh material={materials.craneCarriageYellow} castShadow>
             <boxGeometry args={[1.05, 0.18, 1.25]} />
           </mesh>
-          <mesh ref={forksRef} position={[0, 0.12, 0]} material={materials.galvanizedSteel}>
-            <boxGeometry args={[1.28, 0.05, 0.85]} />
-          </mesh>
+          <group ref={forksRef} position={[0, 0.12, 0]}>
+            <mesh position={[0, 0, -0.34]} material={materials.galvanizedSteel}>
+              <boxGeometry args={[1.28, 0.05, 0.14]} />
+            </mesh>
+            <mesh position={[0, 0, 0.34]} material={materials.galvanizedSteel}>
+              <boxGeometry args={[1.28, 0.05, 0.14]} />
+            </mesh>
+          </group>
           <group ref={idleCargoRef} position={[0, 0.6, 0]}>
             <mesh material={materials.hdpePallet} position={[0, -0.35, 0]}>
               <boxGeometry args={[0.95, 0.12, 1.1]} />

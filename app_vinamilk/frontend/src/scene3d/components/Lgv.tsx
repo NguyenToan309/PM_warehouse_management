@@ -79,25 +79,46 @@ function SingleLgv({
 
   return (
     <group ref={ref} position={[waypoints[0][0], 0.2, waypoints[0][2]]}>
+      {/* 4 Industrial Rubber Wheels */}
+      {[-0.48, 0.48].map((wx) =>
+        [-0.56, 0.52].map((wz) => (
+          <mesh key={`${wx}-${wz}`} position={[wx, -0.1, wz]} rotation={[0, 0, Math.PI / 2]}>
+            <cylinderGeometry args={[0.1, 0.1, 0.12, 12]} />
+            <meshStandardMaterial color="#20252B" roughness={0.86} />
+          </mesh>
+        ))
+      )}
       <mesh material={materials.reeferBody} castShadow>
-        <boxGeometry args={[1.05, 0.3, 1.55]} />
+        <boxGeometry args={[1.05, 0.28, 1.55]} />
       </mesh>
       <mesh position={[0, -0.05, 0]}>
-        <boxGeometry args={[1.1, 0.12, 1.62]} />
+        <boxGeometry args={[1.1, 0.11, 1.62]} />
         <meshStandardMaterial color={accentColor} roughness={0.45} />
       </mesh>
-      <mesh position={[0, 0.45, -0.52]} material={materials.vinamilkNavy} castShadow>
-        <boxGeometry args={[0.24, 0.6, 0.26]} />
+      {/* Front Safety Bumper */}
+      <mesh position={[0, -0.06, 0.82]} material={materials.safetyYellow}>
+        <boxGeometry args={[1.06, 0.08, 0.08]} />
       </mesh>
-      <mesh ref={lidarRef} position={[0, 0.82, -0.52]}>
+      {/* Laser Mast + Fork Backrest + Rotating LiDAR + Beacon */}
+      <mesh position={[0, 0.45, -0.52]} material={materials.vinamilkNavy} castShadow>
+        <boxGeometry args={[0.24, 0.62, 0.26]} />
+      </mesh>
+      <mesh position={[0, 0.35, 0.72]} material={materials.galvanizedSteel}>
+        <boxGeometry args={[0.78, 0.56, 0.06]} />
+      </mesh>
+      <mesh ref={lidarRef} position={[0, 0.84, -0.52]}>
         <cylinderGeometry args={[0.12, 0.12, 0.15, 12]} />
         <meshStandardMaterial color="#06b6d4" emissive="#06b6d4" emissiveIntensity={1.6} />
       </mesh>
-      <mesh position={[-0.22, -0.07, 1.05]} material={materials.galvanizedSteel}>
-        <boxGeometry args={[0.1, 0.05, 0.88]} />
+      <mesh position={[0, 0.98, -0.52]}>
+        <cylinderGeometry args={[0.05, 0.05, 0.09, 10]} />
+        <meshStandardMaterial color="#f59e0b" emissive="#f59e0b" emissiveIntensity={1.5} />
       </mesh>
-      <mesh position={[0.22, -0.07, 1.05]} material={materials.galvanizedSteel}>
-        <boxGeometry args={[0.1, 0.05, 0.88]} />
+      <mesh position={[-0.22, -0.07, 1.12]} material={materials.galvanizedSteel}>
+        <boxGeometry args={[0.1, 0.05, 0.92]} />
+      </mesh>
+      <mesh position={[0.22, -0.07, 1.12]} material={materials.galvanizedSteel}>
+        <boxGeometry args={[0.1, 0.05, 0.92]} />
       </mesh>
       <mesh ref={cargoRef} position={[0, 0.48, 0.26]} castShadow>
         <boxGeometry args={[0.9, 0.65, 1.0]} />

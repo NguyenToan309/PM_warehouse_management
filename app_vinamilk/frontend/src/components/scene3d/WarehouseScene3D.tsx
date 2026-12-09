@@ -12,6 +12,7 @@ import {
   type CameraPreset,
 } from "../../scene3d/layout";
 import { createWarehouseMaterials, type WarehouseMaterialLibrary } from "../../scene3d/materials";
+import { createHdpePalletGeometry, createMilkCartonStackGeometry } from "../../scene3d/geometries";
 import {
   createFlowJob,
   evaluateFlowPose,
@@ -75,6 +76,15 @@ function FlowPalletActor({
   const lastStageRef = useRef<FlowStage | null>(null);
   const lastRfidRef = useRef(false);
 
+  const hdpeGeo = useMemo(() => createHdpePalletGeometry(), []);
+  const cartonGeo = useMemo(() => createMilkCartonStackGeometry(), []);
+  useEffect(() => {
+    return () => {
+      hdpeGeo.dispose();
+      cartonGeo.dispose();
+    };
+  }, [hdpeGeo, cartonGeo]);
+
   useEffect(() => {
     if (!demoTask) {
       jobRef.current = null;
@@ -124,12 +134,14 @@ function FlowPalletActor({
 
   return (
     <group ref={groupRef} visible={false}>
-      <mesh position={[0, PALLET_SIZE.y / 2, 0]} material={materials.hdpePallet} castShadow>
-        <boxGeometry args={[PALLET_SIZE.x, PALLET_SIZE.y, PALLET_SIZE.z]} />
-      </mesh>
-      <mesh position={[0, PALLET_SIZE.y + CARGO_SIZE.y / 2, 0]} castShadow>
-        <boxGeometry args={[CARGO_SIZE.x, CARGO_SIZE.y, CARGO_SIZE.z]} />
-        <meshStandardMaterial color="#0ea5e9" roughness={0.65} />
+      <mesh
+        position={[0, PALLET_SIZE.y / 2, 0]}
+        geometry={hdpeGeo}
+        material={materials.hdpePallet}
+        castShadow
+      />
+      <mesh position={[0, PALLET_SIZE.y + CARGO_SIZE.y / 2, 0]} geometry={cartonGeo} castShadow>
+        <meshStandardMaterial color="#1e78c8" roughness={0.68} />
       </mesh>
       <mesh
         ref={wrapRef}
@@ -250,10 +262,20 @@ export function WarehouseScene3D({
     effectiveQuality === "HIGH" ? [1, 1.5] : effectiveQuality === "MEDIUM" ? [1, 1.25] : [1, 1];
   const shadowMapSize: 1024 | 2048 = effectiveQuality === "HIGH" ? 2048 : 1024;
 
+  const activeFlowCellId = useMemo(() => {
+    if (!demoTask?.targetLocation) return demoTask ? "A01-B01-L1" : null;
+    return resolveCellLayout(demoTask.targetLocation)?.cellId ?? null;
+  }, [demoTask]);
+
   const activeFlowAisleIdx = useMemo(() => {
     if (!demoTask?.targetLocation) return demoTask ? 0 : null;
     return resolveCellLayout(demoTask.targetLocation)?.craneAisleIndex ?? 0;
   }, [demoTask]);
+
+  const hiddenCellId =
+    demoTask && activeStage && activeStage !== "STORED" && activeStage !== "SHIPPED"
+      ? activeFlowCellId
+      : null;
 
   return (
     <div className="relative h-[650px] w-full overflow-hidden rounded-2xl border border-slate-200 bg-[#d8e4f0] shadow-sm">
@@ -296,6 +318,7 @@ export function WarehouseScene3D({
             matchedLocationIds={matchedLocationIds}
             colorMode={colorMode}
             levelFilter={levelFilter}
+            hiddenCellId={hiddenCellId}
             materials={materials}
             onSelectLocation={onSelectLocation}
           />

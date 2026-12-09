@@ -19,6 +19,44 @@ export interface WarehouseMaterialLibrary {
   dispose: () => void;
 }
 
+/** Subtle offline milk-carton surface texture tinted by instanceColor. */
+function createCartonPatchTexture(): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    ctx.fillStyle = "#f4f6f8";
+    ctx.fillRect(0, 0, size, size);
+
+    ctx.strokeStyle = "rgba(15, 23, 42, 0.22)";
+    ctx.lineWidth = 6;
+    ctx.strokeRect(3, 3, size - 6, size - 6);
+
+    // Top packing tape seam
+    ctx.fillStyle = "rgba(255, 255, 255, 0.48)";
+    ctx.fillRect(14, 14, size - 28, 18);
+
+    // Vinamilk lower graphic stripe
+    ctx.fillStyle = "rgba(15, 76, 129, 0.2)";
+    ctx.fillRect(14, size - 44, size - 28, 22);
+
+    // White shipping/barcode sticker
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(26, 62, 108, 60);
+    ctx.fillStyle = "#0f172a";
+    for (let b = 0; b < 11; b += 1) {
+      ctx.fillRect(34 + b * 8, 72, b % 2 === 0 ? 4 : 2, 36);
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 /** Shared offline PBR material library per SPEC §2.4 (created once, shared across instances). */
 export function createWarehouseMaterials(): WarehouseMaterialLibrary {
   const epoxyST = new THREE.MeshStandardMaterial({
@@ -76,10 +114,13 @@ export function createWarehouseMaterials(): WarehouseMaterialLibrary {
     metalness: 0.0,
   });
 
-  // Base white so per-instance colors from InstancedMesh.setColorAt render accurately
+  const cartonPatchTex = createCartonPatchTexture();
+
+  // Base white + subtle carton texture so per-instance colors render crisply
   const cargoBoxBase = new THREE.MeshStandardMaterial({
     color: "#ffffff",
-    roughness: 0.7,
+    map: cartonPatchTex,
+    roughness: 0.72,
     metalness: 0.0,
     envMapIntensity: 0.5,
   });
@@ -161,6 +202,7 @@ export function createWarehouseMaterials(): WarehouseMaterialLibrary {
     vinamilkNavy,
     concreteWall,
     dispose: () => {
+      cartonPatchTex.dispose();
       for (const m of all) m.dispose();
     },
   };

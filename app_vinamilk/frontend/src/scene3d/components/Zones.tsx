@@ -116,6 +116,17 @@ function DetailedReeferTruck({
 }) {
   return (
     <group position={position}>
+      {/* Undercarriage Steel Chassis Frame */}
+      <mesh position={[0, 0.48, 3.8]} material={materials.galvanizedSteel}>
+        <boxGeometry args={[1.25, 0.18, 8.6]} />
+      </mesh>
+      {/* Open Rear Container Doors against Loading Dock */}
+      <mesh position={[-1.24, 1.85, -0.35]} rotation={[0, -0.35, 0]} material={materials.vinamilkNavy}>
+        <boxGeometry args={[0.06, 2.5, 0.95]} />
+      </mesh>
+      <mesh position={[1.24, 1.85, -0.35]} rotation={[0, 0.35, 0]} material={materials.vinamilkNavy}>
+        <boxGeometry args={[0.06, 2.5, 0.95]} />
+      </mesh>
       {/* Reefer Insulated Trailer Container (Physical Clearcoat) */}
       <mesh position={[0, 1.85, 3.2]} material={materials.reeferBody} castShadow receiveShadow>
         <boxGeometry args={[2.45, 2.55, 6.4]} />
@@ -154,13 +165,28 @@ function DetailedReeferTruck({
       <mesh position={[0, 2.55, 6.52]} material={materials.galvanizedSteel} castShadow>
         <boxGeometry args={[1.4, 0.85, 0.35]} />
       </mesh>
-      {/* Tractor Cab facing out (+Z) */}
+      {/* Tractor Cab with Roof Deflector, Grille, Front Bumper, Side Mirrors, Headlights */}
       <mesh position={[0, 1.45, 7.55]} material={materials.vinamilkNavy} castShadow>
         <boxGeometry args={[2.28, 1.95, 1.95]} />
+      </mesh>
+      <mesh position={[0, 2.65, 7.2]} rotation={[0.35, 0, 0]} material={materials.vinamilkNavy}>
+        <boxGeometry args={[2.1, 0.45, 1.1]} />
       </mesh>
       <mesh position={[0, 1.78, 8.54]} material={materials.observationGlass}>
         <boxGeometry args={[1.95, 0.75, 0.04]} />
       </mesh>
+      <mesh position={[0, 1.0, 8.55]} material={materials.galvanizedSteel}>
+        <boxGeometry args={[1.3, 0.6, 0.05]} />
+      </mesh>
+      <mesh position={[0, 0.46, 8.58]}>
+        <boxGeometry args={[2.32, 0.24, 0.16]} />
+        <meshStandardMaterial color="#20252B" roughness={0.85} />
+      </mesh>
+      {[-1.24, 1.24].map((mx) => (
+        <mesh key={mx} position={[mx, 1.8, 8.15]} material={materials.galvanizedSteel}>
+          <boxGeometry args={[0.14, 0.42, 0.08]} />
+        </mesh>
+      ))}
       {[-0.82, 0.82].map((hx) => (
         <mesh key={hx} position={[hx, 0.72, 8.55]}>
           <boxGeometry args={[0.28, 0.16, 0.05]} />
@@ -259,10 +285,15 @@ export function Zones({ materials, isPlaying, rfidFlashActive }: ZonesProps) {
         <meshStandardMaterial map={laneTex} roughness={0.55} />
       </mesh>
 
-      {/* Architectural Cutaway Back/Side Walls (+X Wall at x=19.6 so overview camera [-22,20,-22] has clear sightline) */}
+      {/* Architectural Cutaway Side Wall + Structural H-Columns */}
       <mesh position={[19.5, 5.5, 4.5]} material={materials.insulatedPanel} receiveShadow>
         <boxGeometry args={[0.3, 11.0, 36]} />
       </mesh>
+      {[-10, -2, 6, 14, 20].map((wz) => (
+        <mesh key={wz} position={[19.25, 5.5, wz]} material={materials.galvanizedSteel} castShadow>
+          <boxGeometry args={[0.28, 11.0, 0.28]} />
+        </mesh>
+      ))}
       <mesh position={[19.34, 10.2, 4.5]} material={materials.vinamilkNavy}>
         <boxGeometry args={[0.06, 0.45, 36]} />
       </mesh>
@@ -278,21 +309,40 @@ export function Zones({ materials, isPlaying, rfidFlashActive }: ZonesProps) {
         VINAMILK SMART WAREHOUSE • AS/RS 3D BÌNH DƯƠNG
       </Text>
 
-      {/* High-Bay Emissive LED Light Strips (Bloom accents, 0 pointLights) */}
+      {/* High-Bay LED Luminaires (aluminum housing + emissive diffuser) */}
       {[1.9, 6.0, 10.8, 14.9].map((lx) => (
-        <mesh key={`led-${lx}`} position={[lx, 10.6, RACK_LENGTH_Z / 2]}>
-          <boxGeometry args={[0.22, 0.06, 9.6]} />
-          <meshStandardMaterial color="#ffffff" emissive="#e0f2fe" emissiveIntensity={2.2} />
-        </mesh>
+        <group key={`led-${lx}`} position={[lx, 10.6, RACK_LENGTH_Z / 2]}>
+          <mesh position={[0, 0.05, 0]} material={materials.galvanizedSteel}>
+            <boxGeometry args={[0.32, 0.06, 9.7]} />
+          </mesh>
+          <mesh>
+            <boxGeometry args={[0.22, 0.05, 9.5]} />
+            <meshStandardMaterial color="#ffffff" emissive="#e0f2fe" emissiveIntensity={2.2} />
+          </mesh>
+        </group>
       ))}
 
-      {/* Cold Storage Partition Wall at X = 8.40 + Ceiling Evaporators */}
+      {/* Cold Storage Partition Wall at X = 8.40 + Digital 4.0C Sign + Ceiling Evaporators */}
       <mesh position={[COLD_WALL_X, 4.9, 4.2]} material={materials.insulatedPanel}>
         <boxGeometry args={[COLD_WALL_THICKNESS, 9.8, 12.4]} />
       </mesh>
       <mesh position={[COLD_WALL_X, 4.5, 4.2]} material={materials.observationGlass}>
         <boxGeometry args={[0.2, 5.6, 8.6]} />
       </mesh>
+      <mesh position={[COLD_WALL_X - 0.1, 2.2, -1.8]} material={materials.orangeBeam}>
+        <boxGeometry args={[0.06, 3.6, 1.8]} />
+      </mesh>
+      <Text
+        font={LOCAL_FONT}
+        position={[COLD_WALL_X - 0.14, 4.5, -1.8]}
+        rotation={[0, -Math.PI / 2, 0]}
+        fontSize={0.34}
+        color="#0284c7"
+        anchorX="center"
+        anchorY="middle"
+      >
+        4.0°C COLD ROOM
+      </Text>
       {[1.9, 6.0].map((cx) => (
         <ChillerUnit key={`chiller-${cx}`} position={[cx, 9.5, 9.2]} isPlaying={isPlaying} materials={materials} />
       ))}
