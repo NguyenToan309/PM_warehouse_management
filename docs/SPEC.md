@@ -1,6 +1,6 @@
 # SPEC: Hệ thống Giả lập Quản lý Kho Thông minh 3D — Vinamilk Smart WMS (Monorepo)
 
-- **Phiên bản**: `v0.1 (Draft — Chờ duyệt Gate 0)`
+- **Phiên bản**: `v1.0 (Approved — Gate 0 Passed)`
 - **Ngày tạo**: `2026-12-09`
 - **Học phần**: Quản trị kho hàng và tồn kho (`416038`) — Trường ĐH Giao thông Vận tải TP.HCM
 - **Giảng viên hướng dẫn / Chấm điểm**: ThS. Trần Văn Tuyến
