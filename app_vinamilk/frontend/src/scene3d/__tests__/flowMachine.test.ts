@@ -1,0 +1,58 @@
+import { describe, expect, it } from "vitest";
+import {
+  createFlowJob,
+  evaluateFlowPose,
+  INBOUND_ORDER,
+  OUTBOUND_ORDER,
+  STAGE_DURATIONS_SEC,
+  stepFlowJob,
+} from "../flow/flowMachine";
+
+describe("Vinamilk 6-Stage Flow State Machine (SPEC §3.4)", () => {
+  it("pauses cleanly when speed is 0", () => {
+    const start = createFlowJob("job-1", "INBOUND", "A03-B04-L2");
+    const paused = stepFlowJob(start, 2.0, 0);
+    expect(paused).toEqual(start);
+  });
+
+  it("progresses through all INBOUND stages in exact sequence until STORED", () => {
+    let job = createFlowJob("in-1", "INBOUND", "A03-B04-L2");
+    const visited = new Set<string>([job.stage]);
+
+    for (let i = 0; i < 60; i += 1) {
+      job = stepFlowJob(job, 0.5, 1.0);
+      visited.add(job.stage);
+    }
+
+    expect(Array.from(visited)).toEqual(INBOUND_ORDER);
+    expect(job.stage).toBe("STORED");
+  });
+
+  it("progresses through all OUTBOUND stages in exact sequence until SHIPPED", () => {
+    let job = createFlowJob("out-1", "OUTBOUND", "A05-B02-L3");
+    const visited = new Set<string>([job.stage]);
+
+    for (let i = 0; i < 80; i += 1) {
+      job = stepFlowJob(job, 0.5, 1.0);
+      visited.add(job.stage);
+    }
+
+    expect(Array.from(visited)).toEqual(OUTBOUND_ORDER);
+    expect(job.stage).toBe("SHIPPED");
+  });
+
+  it("evaluates pose matching target cell crane aisle during CRANE_STORE", () => {
+    let job = createFlowJob("in-2", "INBOUND", "A04-B06-L5");
+    const totalToCrane =
+      STAGE_DURATIONS_SEC.CONVEYOR_IN +
+      STAGE_DURATIONS_SEC.RFID_SCAN +
+      STAGE_DURATIONS_SEC.QC_WRAP +
+      STAGE_DURATIONS_SEC.LGV_TO_PD +
+      0.2;
+    job = stepFlowJob(job, totalToCrane, 1.0);
+    expect(job.stage).toBe("CRANE_STORE");
+    const pose = evaluateFlowPose(job);
+    expect(pose.craneOwnedByJob).toBe(true);
+    expect(pose.position[0]).toBeCloseTo(6.0, 4); // crane aisle 1 center for A04
+  });
+});
