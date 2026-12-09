@@ -354,7 +354,7 @@ export function Zones({ materials, isPlaying, rfidFlashActive }: ZonesProps) {
         </mesh>
       ))}
       <InstancedRollerBed x0={-22.5} x1={-12.5} z={-8.8} materials={materials} />
-      {/* U-shaped RFID Scan Arch */}
+      {/* U-shaped RFID Scan Arch + Active Laser Scan Curtain */}
       <group position={[-15.0, 0, -8.8]}>
         <mesh position={[0, 1.35, -0.7]} material={materials.vinamilkNavy} castShadow>
           <boxGeometry args={[0.2, 2.7, 0.18]} />
@@ -367,9 +367,15 @@ export function Zones({ materials, isPlaying, rfidFlashActive }: ZonesProps) {
           <meshStandardMaterial
             color={rfidFlashActive ? "#22c55e" : "#0ea5e9"}
             emissive={rfidFlashActive ? "#22c55e" : "#0ea5e9"}
-            emissiveIntensity={rfidFlashActive ? 2.8 : 1.4}
+            emissiveIntensity={rfidFlashActive ? 3.2 : 1.4}
           />
         </mesh>
+        {rfidFlashActive && (
+          <mesh position={[0, 1.45, 0]}>
+            <planeGeometry args={[0.04, 2.1]} />
+            <meshBasicMaterial color="#22d3ee" transparent opacity={0.42} side={THREE.DoubleSide} />
+          </mesh>
+        )}
       </group>
 
       {/* STAGE 2: QC Inspection Conveyor + Stretch-Wrapper Turntable */}

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   createFlowJob,
   evaluateFlowPose,
+  getFlowTrajectoryPoints,
   INBOUND_ORDER,
   OUTBOUND_ORDER,
   STAGE_DURATIONS_SEC,
@@ -54,5 +55,20 @@ describe("Vinamilk 6-Stage Flow State Machine (SPEC §3.4)", () => {
     const pose = evaluateFlowPose(job);
     expect(pose.craneOwnedByJob).toBe(true);
     expect(pose.position[0]).toBeCloseTo(6.0, 4); // crane aisle 1 center for A04
+    expect(pose.cameraHint.target[1]).toBeGreaterThan(0);
+  });
+
+  it("activates RFID flash during RFID_SCAN, spins on QC_WRAP, and builds valid polylines", () => {
+    let job = createFlowJob("in-3", "INBOUND", "A01-B01-L1");
+    job = stepFlowJob(job, STAGE_DURATIONS_SEC.CONVEYOR_IN + 0.3, 1.0);
+    expect(job.stage).toBe("RFID_SCAN");
+    expect(evaluateFlowPose(job).rfidFlash).toBe(true);
+
+    job = stepFlowJob(job, STAGE_DURATIONS_SEC.RFID_SCAN + 1.5, 1.0);
+    expect(job.stage).toBe("QC_WRAP");
+    expect(evaluateFlowPose(job).spinAngleY).toBeGreaterThan(0);
+
+    expect(getFlowTrajectoryPoints("INBOUND", "A01-B01-L1").length).toBeGreaterThanOrEqual(7);
+    expect(getFlowTrajectoryPoints("OUTBOUND", "A05-B02-L3").length).toBeGreaterThanOrEqual(8);
   });
 });

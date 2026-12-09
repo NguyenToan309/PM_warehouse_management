@@ -1,5 +1,5 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
-import { OrbitControls, PerformanceMonitor } from "@react-three/drei";
+import { Html, Line, OrbitControls, PerformanceMonitor } from "@react-three/drei";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
@@ -16,6 +16,9 @@ import { createHdpePalletGeometry, createMilkCartonStackGeometry } from "../../s
 import {
   createFlowJob,
   evaluateFlowPose,
+  getFlowTrajectoryPoints,
+  INBOUND_CHIPS,
+  OUTBOUND_CHIPS,
   STAGE_LABELS_VI,
   stepFlowJob,
   type FlowJob,
@@ -57,6 +60,7 @@ interface WarehouseScene3DProps {
 
 function FlowPalletActor({
   demoTask,
+  replayNonce,
   isPlaying,
   speed,
   materials,
@@ -64,6 +68,7 @@ function FlowPalletActor({
   onStageChange,
 }: {
   demoTask: DemoTask | null;
+  replayNonce: number;
   isPlaying: boolean;
   speed: number;
   materials: WarehouseMaterialLibrary;
@@ -71,7 +76,9 @@ function FlowPalletActor({
   onStageChange: (stage: FlowStage | null, rfidFlash: boolean) => void;
 }) {
   const groupRef = useRef<THREE.Group>(null);
+  const cargoSpinRef = useRef<THREE.Group>(null);
   const wrapRef = useRef<THREE.Mesh>(null);
+  const beaconRef = useRef<THREE.Mesh>(null);
   const jobRef = useRef<FlowJob | null>(null);
   const lastStageRef = useRef<FlowStage | null>(null);
   const lastRfidRef = useRef(false);
@@ -97,13 +104,17 @@ function FlowPalletActor({
     const targetCellId = demoTask.targetLocation
       ? resolveCellLayout(demoTask.targetLocation)?.cellId || "A01-B01-L1"
       : "A01-B01-L1";
-    const created = createFlowJob(String(demoTask.startedAt), demoTask.type, targetCellId);
+    const created = createFlowJob(
+      `${demoTask.startedAt}-${replayNonce}`,
+      demoTask.type,
+      targetCellId
+    );
     jobRef.current = created;
     lastStageRef.current = created.stage;
     onStageChange(created.stage, false);
-  }, [demoTask, activeFlowPoseRef, onStageChange]);
+  }, [demoTask, replayNonce, activeFlowPoseRef, onStageChange]);
 
-  useFrame((_, delta) => {
+  useFrame(({ clock }, delta) => {
     const grp = groupRef.current;
     if (!jobRef.current || !grp) {
       if (grp) grp.visible = false;
@@ -120,9 +131,16 @@ function FlowPalletActor({
     grp.visible = pose.visible;
     grp.position.set(pose.position[0], pose.position[1], pose.position[2]);
 
+    if (cargoSpinRef.current) {
+      cargoSpinRef.current.rotation.y = pose.spinAngleY;
+    }
     if (wrapRef.current) {
       wrapRef.current.visible = pose.wrapScaleY > 0.02;
       wrapRef.current.scale.set(1, Math.max(0.02, pose.wrapScaleY), 1);
+    }
+    if (beaconRef.current) {
+      const s = 1 + Math.sin(clock.getElapsedTime() * 6) * 0.16;
+      beaconRef.current.scale.set(s, s, 1);
     }
 
     if (lastStageRef.current !== jobRef.current.stage || lastRfidRef.current !== pose.rfidFlash) {
@@ -132,24 +150,52 @@ function FlowPalletActor({
     }
   });
 
+  const targetCode = demoTask?.targetLocation?.location_code || "A01-B01-L1";
+  const isInbound = demoTask?.type === "INBOUND";
+
   return (
     <group ref={groupRef} visible={false}>
-      <mesh
-        position={[0, PALLET_SIZE.y / 2, 0]}
-        geometry={hdpeGeo}
-        material={materials.hdpePallet}
-        castShadow
-      />
-      <mesh position={[0, PALLET_SIZE.y + CARGO_SIZE.y / 2, 0]} geometry={cartonGeo} castShadow>
-        <meshStandardMaterial color="#1e78c8" roughness={0.68} />
+      <group ref={cargoSpinRef}>
+        <mesh
+          position={[0, PALLET_SIZE.y / 2, 0]}
+          geometry={hdpeGeo}
+          material={materials.hdpePallet}
+          castShadow
+        />
+        <mesh position={[0, PALLET_SIZE.y + CARGO_SIZE.y / 2, 0]} geometry={cartonGeo} castShadow>
+          <meshStandardMaterial
+            color={isInbound ? "#0ea5e9" : "#10b981"}
+            emissive={isInbound ? "#0284c7" : "#059669"}
+            emissiveIntensity={0.35}
+            roughness={0.55}
+          />
+        </mesh>
+        <mesh
+          ref={wrapRef}
+          position={[0, PALLET_SIZE.y + CARGO_SIZE.y / 2, 0]}
+          material={materials.shrinkWrap}
+        >
+          <boxGeometry args={[CARGO_SIZE.x + 0.04, CARGO_SIZE.y + 0.04, CARGO_SIZE.z + 0.04]} />
+        </mesh>
+      </group>
+
+      {/* Glowing ground/floor beacon ring so moving pallet stands out unmistakably */}
+      <mesh ref={beaconRef} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]}>
+        <ringGeometry args={[0.72, 0.9, 28]} />
+        <meshBasicMaterial color={isInbound ? "#38bdf8" : "#34d399"} side={THREE.DoubleSide} />
       </mesh>
-      <mesh
-        ref={wrapRef}
-        position={[0, PALLET_SIZE.y + CARGO_SIZE.y / 2, 0]}
-        material={materials.shrinkWrap}
-      >
-        <boxGeometry args={[CARGO_SIZE.x + 0.04, CARGO_SIZE.y + 0.04, CARGO_SIZE.z + 0.04]} />
-      </mesh>
+
+      {demoTask && (
+        <Html position={[0, 1.75, 0]} center zIndexRange={[15, 0]}>
+          <div
+            className={`pointer-events-none whitespace-nowrap rounded-full px-2.5 py-0.5 text-[10px] font-extrabold text-white shadow-md ring-2 ring-white ${
+              isInbound ? "bg-sky-600" : "bg-emerald-600"
+            }`}
+          >
+            {isInbound ? `NHẬP → ${targetCode}` : `XUẤT FEFO ${targetCode} → Cont`}
+          </div>
+        </Html>
+      )}
     </group>
   );
 }
@@ -158,15 +204,23 @@ function CameraController({
   focusLocation,
   activePreset,
   presetNonce,
+  followDemo,
+  activeFlowPoseRef,
+  onUserCancelFollow,
 }: {
   focusLocation: WarehouseLocation | null;
   activePreset: CameraPreset;
   presetNonce: number;
+  followDemo: boolean;
+  activeFlowPoseRef: React.MutableRefObject<FlowPose | null>;
+  onUserCancelFollow: () => void;
 }) {
   const { camera, invalidate } = useThree();
   const controlsRef = useRef<OrbitControlsImpl>(null);
   const desiredTarget = useRef<THREE.Vector3 | null>(null);
   const desiredPosition = useRef<THREE.Vector3 | null>(null);
+  const flowTargetVec = useMemo(() => new THREE.Vector3(), []);
+  const flowPosVec = useMemo(() => new THREE.Vector3(), []);
 
   useEffect(() => {
     if (!focusLocation) return;
@@ -190,6 +244,17 @@ function CameraController({
 
   useFrame(() => {
     if (!controlsRef.current) return;
+
+    const hint = activeFlowPoseRef.current?.cameraHint;
+    if (followDemo && hint) {
+      flowTargetVec.set(...hint.target);
+      flowPosVec.set(...hint.position);
+      controlsRef.current.target.lerp(flowTargetVec, 0.08);
+      camera.position.lerp(flowPosVec, 0.07);
+      controlsRef.current.update();
+      return;
+    }
+
     let moved = false;
     if (desiredTarget.current) {
       controlsRef.current.target.lerp(desiredTarget.current, 0.14);
@@ -225,6 +290,7 @@ function CameraController({
       onStart={() => {
         desiredTarget.current = null;
         desiredPosition.current = null;
+        if (followDemo) onUserCancelFollow();
       }}
     />
   );
@@ -249,6 +315,8 @@ export function WarehouseScene3D({
   const [autoQuality, setAutoQuality] = useState<QualityPreset>("HIGH");
   const [activeStage, setActiveStage] = useState<FlowStage | null>(null);
   const [rfidFlash, setRfidFlash] = useState(false);
+  const [followDemo, setFollowDemo] = useState(true);
+  const [replayNonce, setReplayNonce] = useState(0);
 
   const hudRef = useRef<HTMLDivElement>(null);
   const showPerf = useMemo(() => isPerfHudEnabled(), []);
@@ -256,6 +324,13 @@ export function WarehouseScene3D({
 
   const materials = useMemo(() => createWarehouseMaterials(), []);
   useEffect(() => () => materials.dispose(), [materials]);
+
+  // Re-enable Follow-Cam automatically whenever user clicks Demo Nhập / Demo Xuất
+  useEffect(() => {
+    if (demoTask) {
+      setFollowDemo(true);
+    }
+  }, [demoTask]);
 
   const effectiveQuality: QualityPreset = qualityMode === "AUTO" ? autoQuality : qualityMode;
   const dpr: [number, number] =
@@ -276,6 +351,14 @@ export function WarehouseScene3D({
     demoTask && activeStage && activeStage !== "STORED" && activeStage !== "SHIPPED"
       ? activeFlowCellId
       : null;
+
+  const trajectoryPoints = useMemo(() => {
+    if (!demoTask || !activeFlowCellId) return null;
+    return getFlowTrajectoryPoints(demoTask.type, activeFlowCellId);
+  }, [demoTask, activeFlowCellId]);
+
+  const stageChips = demoTask?.type === "OUTBOUND" ? OUTBOUND_CHIPS : INBOUND_CHIPS;
+  const activeChipIdx = stageChips.findIndex((c) => c.stage === activeStage);
 
   return (
     <div className="relative h-[650px] w-full overflow-hidden rounded-2xl border border-slate-200 bg-[#d8e4f0] shadow-sm">
@@ -324,6 +407,18 @@ export function WarehouseScene3D({
           />
           <Labels showLabels={showLabels} levelFilter={levelFilter} />
 
+          {/* Glowing 3D Route Trajectory Line during Inbound/Outbound Demo */}
+          {trajectoryPoints && (
+            <Line
+              points={trajectoryPoints}
+              color={demoTask?.type === "INBOUND" ? "#0ea5e9" : "#10b981"}
+              lineWidth={3}
+              dashed
+              dashSize={0.5}
+              gapSize={0.25}
+            />
+          )}
+
           <Cranes
             materials={materials}
             isPlaying={isPlaying}
@@ -347,6 +442,7 @@ export function WarehouseScene3D({
 
           <FlowPalletActor
             demoTask={demoTask}
+            replayNonce={replayNonce}
             isPlaying={isPlaying}
             speed={speed}
             materials={materials}
@@ -366,18 +462,22 @@ export function WarehouseScene3D({
           focusLocation={focusLocation}
           activePreset={activePreset}
           presetNonce={presetNonce}
+          followDemo={followDemo && Boolean(demoTask)}
+          activeFlowPoseRef={activeFlowPoseRef}
+          onUserCancelFollow={() => setFollowDemo(false)}
         />
       </Canvas>
 
       {/* Top-Left Camera Presets + Quality Switcher */}
       <div className="absolute left-3 top-3 flex max-w-[94%] flex-wrap items-center gap-1.5 rounded-xl border border-white/70 bg-white/90 p-1.5 shadow-sm backdrop-blur-sm">
         {CAMERA_PRESETS.map((preset) => {
-          const isCurrent = activePreset.id === preset.id;
+          const isCurrent = activePreset.id === preset.id && !followDemo;
           return (
             <button
               key={preset.id}
               type="button"
               onClick={() => {
+                setFollowDemo(false);
                 setActivePreset(preset);
                 setPresetNonce((n) => n + 1);
               }}
@@ -405,10 +505,70 @@ export function WarehouseScene3D({
         </select>
       </div>
 
-      {/* Live 6-Stage Flow Telemetry Pill during Demo Nhập / Demo Xuất */}
-      {activeStage && (
-        <div className="pointer-events-none absolute left-3 top-16 rounded-xl border border-sky-300 bg-[#0F4C81]/95 px-3 py-1.5 text-xs font-bold text-white shadow-md backdrop-blur-xs">
-          Luồng vận hành 6 khâu: {STAGE_LABELS_VI[activeStage]}
+      {/* Live 6-Stage Demo Mission HUD */}
+      {demoTask && activeStage && (
+        <div className="absolute left-3 top-16 max-w-[94%] space-y-2 rounded-xl border border-sky-200 bg-slate-900/90 p-3 text-white shadow-lg backdrop-blur-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-bold">
+              <span
+                className={`rounded-md px-2 py-0.5 text-[10px] uppercase ${
+                  demoTask.type === "INBOUND" ? "bg-sky-500" : "bg-emerald-500"
+                }`}
+              >
+                {demoTask.type === "INBOUND" ? "DEMO NHẬP KHO" : "DEMO XUẤT KHO"}
+              </span>
+              <span>{STAGE_LABELS_VI[activeStage]}</span>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setFollowDemo((f) => !f)}
+                className={`rounded-lg px-2 py-1 text-[10px] font-bold transition ${
+                  followDemo
+                    ? "bg-amber-400 text-slate-900"
+                    : "bg-slate-700 text-slate-200 hover:bg-slate-600"
+                }`}
+              >
+                {followDemo ? "Camera theo dõi: BẬT" : "Camera theo dõi: TẮT"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setFollowDemo(true);
+                  setReplayNonce((n) => n + 1);
+                }}
+                className="rounded-lg bg-sky-600 px-2 py-1 text-[10px] font-bold text-white hover:bg-sky-500"
+              >
+                Chạy lại
+              </button>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1">
+            {stageChips.map((chip, idx) => {
+              const isDone =
+                activeStage === "STORED" ||
+                activeStage === "SHIPPED" ||
+                (activeChipIdx >= 0 && idx < activeChipIdx);
+              const isCurrent = chip.stage === activeStage;
+              return (
+                <span
+                  key={chip.stage}
+                  className={`rounded-md px-2 py-0.5 text-[10px] font-semibold ${
+                    isCurrent
+                      ? "bg-amber-400 font-bold text-slate-900"
+                      : isDone
+                        ? "bg-emerald-600/80 text-white"
+                        : "bg-slate-700/80 text-slate-300"
+                  }`}
+                >
+                  {isDone ? "✓ " : ""}
+                  {chip.short}
+                </span>
+              );
+            })}
+          </div>
         </div>
       )}
 

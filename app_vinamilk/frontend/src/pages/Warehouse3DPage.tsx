@@ -113,7 +113,6 @@ export function Warehouse3DPage({ refreshTick, onDataChanged }: Warehouse3DPageP
         : mapData.locations.find((l) => (l.zone_code === "CL" || l.zone_code === "ST") && l.lot !== null) || null;
     if (target) {
       setSelectedLocation(target);
-      setFocusLocation(target);
     }
     setIsPlaying(true);
     setDemoTask({ type, targetLocation: target, startedAt: Date.now() });
