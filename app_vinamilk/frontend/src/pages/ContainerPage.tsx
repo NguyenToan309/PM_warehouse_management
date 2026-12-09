@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
 import {
+  AlertTriangle,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Container,
   FileSpreadsheet,
   Pause,
@@ -114,6 +117,46 @@ export function ContainerPage({ refreshTick, initialOutboundId }: ContainerPageP
       setError(err instanceof Error ? err.message : "Lỗi tính toán xếp container 3D");
     }
   };
+
+  const loadBalance = activePlan
+    ? (() => {
+        const visiblePlacements = activePlan.placements.slice(0, visibleStep);
+        const currentPlacement = visibleStep > 0 ? activePlan.placements[visibleStep - 1] : null;
+        let loadedWeightKg = 0;
+        let frontWeightKg = 0;
+        let rearWeightKg = 0;
+        let leftWeightKg = 0;
+        let rightWeightKg = 0;
+        for (const p of visiblePlacements) {
+          loadedWeightKg += p.weight_kg;
+          const cx = p.x_cm + p.dx_cm / 2;
+          const cy = p.y_cm + p.dy_cm / 2;
+          if (cx < activePlan.inner_l_cm / 2) frontWeightKg += p.weight_kg;
+          else rearWeightKg += p.weight_kg;
+          if (cy < activePlan.inner_w_cm / 2) leftWeightKg += p.weight_kg;
+          else rightWeightKg += p.weight_kg;
+        }
+        const frontPct = loadedWeightKg > 0 ? Math.round((frontWeightKg / loadedWeightKg) * 100) : 50;
+        const rearPct = loadedWeightKg > 0 ? 100 - frontPct : 50;
+        const leftPct = loadedWeightKg > 0 ? Math.round((leftWeightKg / loadedWeightKg) * 100) : 50;
+        const rightPct = loadedWeightKg > 0 ? 100 - leftPct : 50;
+        const axleWarning =
+          loadedWeightKg > 0 && (frontPct > 60 || rearPct > 60 || leftPct > 60 || rightPct > 60);
+        return {
+          currentPlacement,
+          loadedWeightKg,
+          frontWeightKg,
+          rearWeightKg,
+          leftWeightKg,
+          rightWeightKg,
+          frontPct,
+          rearPct,
+          leftPct,
+          rightPct,
+          axleWarning,
+        };
+      })()
+    : null;
 
   return (
     <div className="space-y-6">
@@ -257,10 +300,46 @@ export function ContainerPage({ refreshTick, initialOutboundId }: ContainerPageP
 
           <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
             <div className="space-y-3 xl:col-span-8">
+              {/* Step-by-Step Loading Guide Banner */}
+              <div className="rounded-xl border border-sky-200 bg-sky-50/80 px-4 py-2.5 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-bold text-[#0F4C81]">
+                    Hướng dẫn xếp từng bước (EasyCargo Step-by-Step): Bước {visibleStep} /{" "}
+                    {activePlan.placements.length}
+                  </span>
+                  <span className="font-mono text-[11px] font-semibold text-slate-600">
+                    Đã xếp: {new Intl.NumberFormat("vi-VN").format(Math.round(loadBalance?.loadedWeightKg ?? 0))} kg
+                  </span>
+                </div>
+                {loadBalance?.currentPlacement ? (
+                  <p className="mt-1 text-slate-700">
+                    Đặt pallet{" "}
+                    <strong className="font-mono text-[#0F4C81]">
+                      {loadBalance.currentPlacement.pallet_code || `#${loadBalance.currentPlacement.step}`}
+                    </strong>{" "}
+                    (<strong>{loadBalance.currentPlacement.sku}</strong> — {loadBalance.currentPlacement.name}) tại tọa độ{" "}
+                    <span className="font-mono font-semibold">
+                      ({loadBalance.currentPlacement.x_cm}, {loadBalance.currentPlacement.y_cm},{" "}
+                      {loadBalance.currentPlacement.z_cm}) cm
+                    </span>{" "}
+                    •{" "}
+                    <span className="font-semibold">
+                      {loadBalance.currentPlacement.rotated ? "Xoay ngang 90°" : "Giữ thẳng hướng chuẩn"}
+                    </span>{" "}
+                    • {loadBalance.currentPlacement.weight_kg} kg
+                  </p>
+                ) : (
+                  <p className="mt-1 text-slate-600">
+                    Nhấn <strong>Chạy xếp Cont</strong> hoặc <strong>Bước tiếp</strong> để mô phỏng trình tự đóng từng
+                    pallet từ đầu vách lạnh ra cửa container.
+                  </p>
+                )}
+              </div>
+
               <ContainerScene3D plan={activePlan} visibleStep={visibleStep} />
 
               {/* Animation Playback Controls */}
-              <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3">
+              <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3">
                 <button
                   onClick={() => {
                     if (visibleStep >= activePlan.placements.length) setVisibleStep(0);
@@ -270,6 +349,30 @@ export function ContainerPage({ refreshTick, initialOutboundId }: ContainerPageP
                 >
                   {isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
                   {isPlaying ? "Tạm dừng" : "Chạy xếp Cont"}
+                </button>
+                <button
+                  type="button"
+                  disabled={visibleStep <= 0}
+                  onClick={() => {
+                    setIsPlaying(false);
+                    setVisibleStep((s) => Math.max(0, s - 1));
+                  }}
+                  className="inline-flex items-center gap-1 rounded-xl border border-slate-300 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" />
+                  Lùi
+                </button>
+                <button
+                  type="button"
+                  disabled={visibleStep >= activePlan.placements.length}
+                  onClick={() => {
+                    setIsPlaying(false);
+                    setVisibleStep((s) => Math.min(activePlan.placements.length, s + 1));
+                  }}
+                  className="inline-flex items-center gap-1 rounded-xl border border-slate-300 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+                >
+                  Bước tiếp
+                  <ChevronRight className="h-3.5 w-3.5" />
                 </button>
                 <button
                   onClick={() => {
@@ -290,7 +393,7 @@ export function ContainerPage({ refreshTick, initialOutboundId }: ContainerPageP
                     setIsPlaying(false);
                     setVisibleStep(Number(e.target.value));
                   }}
-                  className="flex-1"
+                  className="min-w-[120px] flex-1"
                 />
                 <span className="font-mono text-xs font-bold text-slate-700">
                   Bước {visibleStep} / {activePlan.placements.length}
@@ -303,6 +406,63 @@ export function ContainerPage({ refreshTick, initialOutboundId }: ContainerPageP
                   Excel Load Plan
                 </a>
               </div>
+
+              {/* Front/Rear & Left/Right Load Balance (EasyCargo style) */}
+              {loadBalance && (
+                <div className="rounded-xl border border-slate-200 bg-white p-4">
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <h4 className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
+                      <Scale className="h-4 w-4 text-[#0F4C81]" />
+                      Phân bổ tải trọng theo Trục container (Tại bước {visibleStep})
+                    </h4>
+                    {loadBalance.axleWarning ? (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-800">
+                        <AlertTriangle className="h-3.5 w-3.5" />
+                        Cảnh báo lệch trục (&gt;60%)
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        Phân bổ trục ổn định
+                      </span>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div>
+                      <div className="mb-1 flex justify-between text-[11px] font-semibold text-slate-600">
+                        <span>Đầu cont / Vách lạnh: {loadBalance.frontPct}% ({Math.round(loadBalance.frontWeightKg)} kg)</span>
+                        <span>Cửa cont: {loadBalance.rearPct}% ({Math.round(loadBalance.rearWeightKg)} kg)</span>
+                      </div>
+                      <div className="flex h-3 overflow-hidden rounded-full bg-slate-100">
+                        <div
+                          style={{ width: `${loadBalance.frontPct}%` }}
+                          className="bg-[#0F4C81] transition-all duration-300"
+                        />
+                        <div
+                          style={{ width: `${loadBalance.rearPct}%` }}
+                          className="bg-sky-400 transition-all duration-300"
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <div className="mb-1 flex justify-between text-[11px] font-semibold text-slate-600">
+                        <span>Mạn trái: {loadBalance.leftPct}% ({Math.round(loadBalance.leftWeightKg)} kg)</span>
+                        <span>Mạn phải: {loadBalance.rightPct}% ({Math.round(loadBalance.rightWeightKg)} kg)</span>
+                      </div>
+                      <div className="flex h-3 overflow-hidden rounded-full bg-slate-100">
+                        <div
+                          style={{ width: `${loadBalance.leftPct}%` }}
+                          className="bg-emerald-600 transition-all duration-300"
+                        />
+                        <div
+                          style={{ width: `${loadBalance.rightPct}%` }}
+                          className="bg-teal-400 transition-all duration-300"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* History & Coordinates */}

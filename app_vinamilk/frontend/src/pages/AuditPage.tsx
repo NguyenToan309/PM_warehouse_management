@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Camera, CheckCircle2, ClipboardCheck, FileSpreadsheet, Plus, Radio, Save } from "lucide-react";
+import { Camera, CheckCircle2, ClipboardCheck, FileSpreadsheet, FileText, Plus, Radio, Save } from "lucide-react";
 import { formatVnd, wmsApi } from "../api/client";
 import { CameraScannerModal } from "../components/camera/CameraScannerModal";
 import type { AuditSession } from "../types/wms";
@@ -7,9 +7,18 @@ import type { AuditSession } from "../types/wms";
 interface AuditPageProps {
   refreshTick: number;
   onDataChanged: () => void;
+  onGoToDocuments?: () => void;
 }
 
-export function AuditPage({ refreshTick, onDataChanged }: AuditPageProps) {
+const AUDIT_REASON_OPTIONS = [
+  "Thất thoát / Mất mát",
+  "Hư hỏng / Móp méo",
+  "Hết hạn sử dụng",
+  "Sai sót nhập liệu",
+  "Nhầm vị trí",
+];
+
+export function AuditPage({ refreshTick, onDataChanged, onGoToDocuments }: AuditPageProps) {
   const [sessions, setSessions] = useState<AuditSession[]>([]);
   const [active, setActive] = useState<AuditSession | null>(null);
   const [scopeType, setScopeType] = useState("ZONE");
@@ -147,6 +156,39 @@ export function AuditPage({ refreshTick, onDataChanged }: AuditPageProps) {
     ? active.items.slice(0, 4).map((it) => ({ label: `${it.location_code} (${it.lot_code})`, code: it.lot_code }))
     : [];
 
+  const diffSummary = active
+    ? (() => {
+        let shortageQty = 0;
+        let surplusQty = 0;
+        let lossValueVnd = 0;
+        let netVarianceValueVnd = 0;
+        let varianceLocations = 0;
+        for (const it of active.items) {
+          const actual = counts[it.id]?.actual_qty ?? it.actual_qty;
+          const diff = actual - it.book_qty;
+          const val = diff * it.unit_cost_vnd;
+          if (diff !== 0) {
+            varianceLocations += 1;
+            if (diff < 0) {
+              shortageQty += Math.abs(diff);
+              lossValueVnd += Math.abs(val);
+            } else {
+              surplusQty += diff;
+            }
+          }
+          netVarianceValueVnd += val;
+        }
+        return {
+          shortageQty,
+          surplusQty,
+          lossValueVnd,
+          netVarianceValueVnd,
+          varianceLocations,
+          totalLocations: active.items.length,
+        };
+      })()
+    : null;
+
   return (
     <div className="space-y-6">
       {/* Create Bar */}
@@ -266,6 +308,16 @@ export function AuditPage({ refreshTick, onDataChanged }: AuditPageProps) {
                     <FileSpreadsheet className="h-4 w-4" />
                     Xuất Excel
                   </a>
+                  {onGoToDocuments && (
+                    <button
+                      type="button"
+                      onClick={onGoToDocuments}
+                      className="inline-flex items-center gap-1 rounded-xl border border-sky-300 bg-sky-50 px-3 py-1.5 text-xs font-semibold text-[#0F4C81] hover:bg-sky-100"
+                    >
+                      <FileText className="h-4 w-4" />
+                      Mở Biên bản 05-VT
+                    </button>
+                  )}
                   {active.status !== "APPROVED" && (
                     <>
                       <button
@@ -301,6 +353,30 @@ export function AuditPage({ refreshTick, onDataChanged }: AuditPageProps) {
                 </div>
               </div>
 
+              {/* SAP EWM Style Difference Analyzer Summary */}
+              {diffSummary && (
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs">
+                    <span className="text-[11px] font-semibold text-slate-500">Tổng SL chênh lệch (Thiếu / Thừa)</span>
+                    <p className="mt-1 font-mono text-sm font-bold">
+                      <span className="text-rose-600">-{diffSummary.shortageQty} đv</span>
+                      <span className="mx-1.5 text-slate-400">/</span>
+                      <span className="text-sky-700">+{diffSummary.surplusQty} đv</span>
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-rose-200 bg-rose-50/70 p-3 text-xs">
+                    <span className="text-[11px] font-semibold text-rose-700">Tổng Giá trị Thất thoát (VNĐ)</span>
+                    <p className="mt-1 text-sm font-bold text-rose-700">{formatVnd(diffSummary.lossValueVnd)}</p>
+                  </div>
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs">
+                    <span className="text-[11px] font-semibold text-slate-500">Số vị trí lệch / Tổng vị trí</span>
+                    <p className="mt-1 font-mono text-sm font-bold text-[#0F4C81]">
+                      {diffSummary.varianceLocations} / {diffSummary.totalLocations} vị trí
+                    </p>
+                  </div>
+                </div>
+              )}
+
               <div className="max-h-[460px] overflow-auto">
                 <table className="w-full text-left text-xs">
                   <thead className="sticky top-0 border-b border-slate-200 bg-slate-50 text-slate-600">
@@ -310,14 +386,17 @@ export function AuditPage({ refreshTick, onDataChanged }: AuditPageProps) {
                       <th className="px-2 py-2 text-right">Sổ sách</th>
                       <th className="px-2 py-2 text-right">Thực tế</th>
                       <th className="px-2 py-2 text-right">Lệch</th>
+                      <th className="px-2 py-2 text-right">Giá trị lệch</th>
                       <th className="px-2 py-2">Tình trạng</th>
-                      <th className="px-2 py-2">Ghi chú &amp; Ảnh</th>
+                      <th className="px-2 py-2">Nguyên nhân &amp; Ảnh</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {active.items.map((it) => {
                       const c = counts[it.id] || { actual_qty: it.actual_qty, condition: "OK", note: it.note };
                       const diff = c.actual_qty - it.book_qty;
+                      const diffVal = diff * it.unit_cost_vnd;
+                      const selectedReason = AUDIT_REASON_OPTIONS.includes(c.note) ? c.note : "";
                       return (
                         <tr key={it.id}>
                           <td className="px-3 py-2 font-mono">
@@ -326,7 +405,7 @@ export function AuditPage({ refreshTick, onDataChanged }: AuditPageProps) {
                           </td>
                           <td className="px-2 py-2">
                             <div className="font-mono font-semibold">{it.sku}</div>
-                            <div className="max-w-[160px] truncate text-[11px] text-slate-500">{it.product_name}</div>
+                            <div className="max-w-[150px] truncate text-[11px] text-slate-500">{it.product_name}</div>
                           </td>
                           <td className="px-2 py-2 text-right font-semibold">{it.book_qty}</td>
                           <td className="px-2 py-2 text-right">
@@ -351,6 +430,13 @@ export function AuditPage({ refreshTick, onDataChanged }: AuditPageProps) {
                           >
                             {diff > 0 ? `+${diff}` : diff}
                           </td>
+                          <td
+                            className={`px-2 py-2 text-right font-mono font-semibold ${
+                              diffVal === 0 ? "text-slate-500" : diffVal < 0 ? "text-rose-600" : "text-sky-700"
+                            }`}
+                          >
+                            {diffVal > 0 ? `+${formatVnd(diffVal)}` : formatVnd(diffVal)}
+                          </td>
                           <td className="px-2 py-2">
                             <select
                               disabled={active.status === "APPROVED"}
@@ -369,7 +455,32 @@ export function AuditPage({ refreshTick, onDataChanged }: AuditPageProps) {
                             </select>
                           </td>
                           <td className="px-2 py-2">
-                            <div className="flex items-center gap-1.5">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <select
+                                disabled={active.status === "APPROVED"}
+                                value={selectedReason}
+                                onChange={(e) => {
+                                  const reason = e.target.value;
+                                  const nextCond =
+                                    reason === "Hư hỏng / Móp méo"
+                                      ? "DAMAGED"
+                                      : reason === "Hết hạn sử dụng"
+                                        ? "EXPIRED"
+                                        : c.condition;
+                                  setCounts((prev) => ({
+                                    ...prev,
+                                    [it.id]: { ...c, condition: nextCond, note: reason },
+                                  }));
+                                }}
+                                className="rounded border border-slate-200 bg-slate-50 px-1.5 py-1 text-[11px]"
+                              >
+                                <option value="">Chọn nguyên nhân...</option>
+                                {AUDIT_REASON_OPTIONS.map((opt) => (
+                                  <option key={opt} value={opt}>
+                                    {opt}
+                                  </option>
+                                ))}
+                              </select>
                               <input
                                 type="text"
                                 disabled={active.status === "APPROVED"}
@@ -381,7 +492,7 @@ export function AuditPage({ refreshTick, onDataChanged }: AuditPageProps) {
                                     [it.id]: { ...c, note: e.target.value },
                                   }))
                                 }
-                                className="w-28 rounded border border-slate-200 px-2 py-1 text-[11px]"
+                                className="w-24 rounded border border-slate-200 px-2 py-1 text-[11px]"
                               />
                               {active.status !== "APPROVED" && (
                                 <button

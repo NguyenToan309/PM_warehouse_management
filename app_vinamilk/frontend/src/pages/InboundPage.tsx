@@ -2,9 +2,11 @@ import { useEffect, useState } from "react";
 import {
   AlertTriangle,
   ArrowRight,
+  Box,
   Camera,
   CheckCircle2,
   FileSpreadsheet,
+  FileText,
   MapPin,
   Plus,
   Trash2,
@@ -16,6 +18,8 @@ import type { InboundOrder, Product } from "../types/wms";
 interface InboundPageProps {
   refreshTick: number;
   onDataChanged: () => void;
+  onGoToWarehouse3D?: () => void;
+  onGoToDocuments?: () => void;
 }
 
 interface DraftItem {
@@ -26,7 +30,7 @@ interface DraftItem {
   actual_qty: number;
 }
 
-export function InboundPage({ refreshTick, onDataChanged }: InboundPageProps) {
+export function InboundPage({ refreshTick, onDataChanged, onGoToWarehouse3D, onGoToDocuments }: InboundPageProps) {
   const [orders, setOrders] = useState<InboundOrder[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [selectedOrder, setSelectedOrder] = useState<InboundOrder | null>(null);
@@ -477,7 +481,7 @@ export function InboundPage({ refreshTick, onDataChanged }: InboundPageProps) {
                     {selectedOrder.arrival_temp_c ?? "—"}°C
                   </p>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   <a
                     href={`/api/documents/01-VT/${selectedOrder.id}/export-xlsx`}
                     className="inline-flex items-center gap-1 rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
@@ -485,6 +489,16 @@ export function InboundPage({ refreshTick, onDataChanged }: InboundPageProps) {
                     <FileSpreadsheet className="h-4 w-4" />
                     Xuất Excel 01-VT
                   </a>
+                  {selectedOrder.status === "COMPLETED" && onGoToDocuments && (
+                    <button
+                      type="button"
+                      onClick={onGoToDocuments}
+                      className="inline-flex items-center gap-1 rounded-xl border border-sky-300 bg-sky-50 px-3 py-1.5 text-xs font-semibold text-[#0F4C81] hover:bg-sky-100"
+                    >
+                      <FileText className="h-4 w-4" />
+                      Mở Phiếu 01-VT (In A4)
+                    </button>
+                  )}
                   {selectedOrder.status !== "COMPLETED" && (
                     <button
                       onClick={() => void handleCompleteOrder()}
@@ -561,17 +575,29 @@ export function InboundPage({ refreshTick, onDataChanged }: InboundPageProps) {
                       <MapPin className="h-4 w-4" />
                       Bước 2: Gợi ý Putaway &amp; Đưa Pallet vào Kệ AS/RS
                     </h4>
-                    <select
-                      value={putawayStrategy}
-                      onChange={(e) => setPutawayStrategy(e.target.value)}
-                      className="rounded-lg border border-sky-300 bg-white px-2.5 py-1 text-xs font-semibold"
-                    >
-                      <option value="FEFO">Chiến lược FEFO (Hết hạn trước)</option>
-                      <option value="FIFO">Chiến lược FIFO (Nhập trước)</option>
-                      <option value="ABC">Chiến lược ABC (Nhóm giá trị)</option>
-                      <option value="JIT">Chiến lược JIT (Cross-docking SG/PK)</option>
-                      <option value="LIFO">Chiến lược LIFO</option>
-                    </select>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <select
+                        value={putawayStrategy}
+                        onChange={(e) => setPutawayStrategy(e.target.value)}
+                        className="rounded-lg border border-sky-300 bg-white px-2.5 py-1 text-xs font-semibold"
+                      >
+                        <option value="FEFO">Chiến lược FEFO (Hết hạn trước)</option>
+                        <option value="FIFO">Chiến lược FIFO (Nhập trước)</option>
+                        <option value="ABC">Chiến lược ABC (Nhóm giá trị)</option>
+                        <option value="JIT">Chiến lược JIT (Cross-docking SG/PK)</option>
+                        <option value="LIFO">Chiến lược LIFO</option>
+                      </select>
+                      {onGoToWarehouse3D && (
+                        <button
+                          type="button"
+                          onClick={onGoToWarehouse3D}
+                          className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1 text-xs font-semibold text-white hover:bg-emerald-700"
+                        >
+                          <Box className="h-3.5 w-3.5" />
+                          Xem trên Kho 3D AS/RS (B2)
+                        </button>
+                      )}
+                    </div>
                   </div>
 
                   <div className="space-y-2">
