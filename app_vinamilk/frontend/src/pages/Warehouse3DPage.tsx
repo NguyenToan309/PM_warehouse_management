@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   Box,
+  Camera,
   Grid2x2,
   Lock,
   Pause,
@@ -11,6 +12,7 @@ import {
   Unlock,
 } from "lucide-react";
 import { wmsApi } from "../api/client";
+import { CameraScannerModal } from "../components/camera/CameraScannerModal";
 import { WarehouseMap2D } from "../components/map2d/WarehouseMap2D";
 import { ColorMode, DemoTask, WarehouseScene3D } from "../components/scene3d/WarehouseScene3D";
 import type { WarehouseLocation, WarehouseMapResponse } from "../types/wms";
@@ -33,6 +35,7 @@ export function Warehouse3DPage({ refreshTick, onDataChanged }: Warehouse3DPageP
   const [selectedLocation, setSelectedLocation] = useState<WarehouseLocation | null>(null);
   const [focusLocation, setFocusLocation] = useState<WarehouseLocation | null>(null);
   const [demoTask, setDemoTask] = useState<DemoTask | null>(null);
+  const [camLocateOpen, setCamLocateOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const loadMap = async () => {
@@ -114,6 +117,28 @@ export function Warehouse3DPage({ refreshTick, onDataChanged }: Warehouse3DPageP
     }
     setIsPlaying(true);
     setDemoTask({ type, targetLocation: target, startedAt: Date.now() });
+  };
+
+  const handleCameraLocate = async (code: string) => {
+    setError(null);
+    try {
+      const res = await wmsApi.lookupCode(code);
+      const queryTarget = res.lots[0]?.location_code || res.product.sku;
+      setSearchQuery(queryTarget);
+      if (mapData) {
+        const target = mapData.locations.find(
+          (l) => l.location_code === queryTarget || l.lot?.sku === res.product.sku
+        );
+        if (target) {
+          setSelectedLocation(target);
+          setFocusLocation(target);
+          setViewMode("3D");
+        }
+      }
+      setCamLocateOpen(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Không tìm thấy vị trí khớp mã quét");
+    }
   };
 
   if (!mapData) {
@@ -198,6 +223,13 @@ export function Warehouse3DPage({ refreshTick, onDataChanged }: Warehouse3DPageP
               className="w-48 rounded-xl border border-slate-300 py-1.5 pl-8 pr-2 text-xs focus:border-[#0F4C81] focus:outline-none"
             />
           </div>
+          <button
+            onClick={() => setCamLocateOpen(true)}
+            className="inline-flex items-center gap-1 rounded-xl border border-sky-300 bg-sky-50 px-2.5 py-1.5 text-xs font-semibold text-sky-800 hover:bg-sky-100"
+          >
+            <Camera className="h-3.5 w-3.5" />
+            Quét Định vị
+          </button>
           {matchedLocationIds.size > 0 && (
             <button
               onClick={handleSearchFocus}
@@ -405,6 +437,22 @@ export function Warehouse3DPage({ refreshTick, onDataChanged }: Warehouse3DPageP
           )}
         </div>
       </div>
+
+      <CameraScannerModal
+        isOpen={camLocateOpen}
+        mode="SCAN"
+        title="Quét Camera Định vị Pallet trên Kho 3D"
+        hint="Quét SKU / EAN-13 / Lot / RFID để bay camera 3D tới đúng ô kệ"
+        demoCodes={mapData.locations
+          .filter((l) => l.lot !== null)
+          .slice(0, 4)
+          .map((l) => ({
+            label: `${l.location_code} (${l.lot?.sku})`,
+            code: l.lot?.lot_code || "",
+          }))}
+        onScanCode={(c) => void handleCameraLocate(c)}
+        onClose={() => setCamLocateOpen(false)}
+      />
     </div>
   );
 }

@@ -12,8 +12,11 @@ import {
   Sliders,
 } from "lucide-react";
 import { wmsApi } from "./api/client";
+import { AuditPage } from "./pages/AuditPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { EoqAnalyticsPage } from "./pages/EoqAnalyticsPage";
+import { InboundPage } from "./pages/InboundPage";
+import { OutboundPage } from "./pages/OutboundPage";
 import { ProductsPage } from "./pages/ProductsPage";
 import { Warehouse3DPage } from "./pages/Warehouse3DPage";
 import { WarehouseConfigPage } from "./pages/WarehouseConfigPage";
@@ -34,9 +37,9 @@ const NAV_ITEMS: Array<{ id: TabId; label: string; icon: JSX.Element; ready: boo
   { id: "warehouse3d", label: "B2: Kho 3D AS/RS & 2D", icon: <Box className="h-4 w-4" />, ready: true },
   { id: "capacity", label: "Sức chứa 4 bước", icon: <Sliders className="h-4 w-4" />, ready: true },
   { id: "products", label: "SKU / Barcode / RFID", icon: <QrCode className="h-4 w-4" />, ready: true },
-  { id: "inbound", label: "B1: Nhập kho (01-VT)", icon: <ArrowDownToLine className="h-4 w-4" />, ready: false },
-  { id: "audit", label: "B3: Kiểm kho (IRA %)", icon: <ClipboardCheck className="h-4 w-4" />, ready: false },
-  { id: "outbound", label: "B4: Xuất kho & Cont 3D", icon: <ArrowUpFromLine className="h-4 w-4" />, ready: false },
+  { id: "inbound", label: "B1: Nhập kho (01-VT)", icon: <ArrowDownToLine className="h-4 w-4" />, ready: true },
+  { id: "audit", label: "B3: Kiểm kho (IRA %)", icon: <ClipboardCheck className="h-4 w-4" />, ready: true },
+  { id: "outbound", label: "B4: Xuất kho & Cont 3D", icon: <ArrowUpFromLine className="h-4 w-4" />, ready: true },
   { id: "eoq", label: "Máy tính EOQ & 5S", icon: <Calculator className="h-4 w-4" />, ready: true },
   { id: "documents", label: "Bộ Chứng từ TT 200", icon: <FileText className="h-4 w-4" />, ready: false },
 ];
@@ -192,6 +195,24 @@ export default function App() {
             />
           )}
           {activeTab === "products" && <ProductsPage refreshTick={refreshTick} />}
+          {activeTab === "inbound" && (
+            <InboundPage
+              refreshTick={refreshTick}
+              onDataChanged={() => setRefreshTick((t) => t + 1)}
+            />
+          )}
+          {activeTab === "audit" && (
+            <AuditPage
+              refreshTick={refreshTick}
+              onDataChanged={() => setRefreshTick((t) => t + 1)}
+            />
+          )}
+          {activeTab === "outbound" && (
+            <OutboundPage
+              refreshTick={refreshTick}
+              onDataChanged={() => setRefreshTick((t) => t + 1)}
+            />
+          )}
           {activeTab === "eoq" && <EoqAnalyticsPage />}
 
           {!activeItem?.ready && (
