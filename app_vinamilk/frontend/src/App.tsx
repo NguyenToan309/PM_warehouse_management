@@ -5,6 +5,7 @@ import {
   Box,
   Calculator,
   ClipboardCheck,
+  Container,
   FileText,
   LayoutDashboard,
   QrCode,
@@ -13,7 +14,9 @@ import {
 } from "lucide-react";
 import { wmsApi } from "./api/client";
 import { AuditPage } from "./pages/AuditPage";
+import { ContainerPage } from "./pages/ContainerPage";
 import { DashboardPage } from "./pages/DashboardPage";
+import { DocumentsPage } from "./pages/DocumentsPage";
 import { EoqAnalyticsPage } from "./pages/EoqAnalyticsPage";
 import { InboundPage } from "./pages/InboundPage";
 import { OutboundPage } from "./pages/OutboundPage";
@@ -29,19 +32,21 @@ type TabId =
   | "inbound"
   | "audit"
   | "outbound"
+  | "container"
   | "eoq"
   | "documents";
 
-const NAV_ITEMS: Array<{ id: TabId; label: string; icon: JSX.Element; ready: boolean }> = [
-  { id: "dashboard", label: "Tổng quan KPI & ABC", icon: <LayoutDashboard className="h-4 w-4" />, ready: true },
-  { id: "warehouse3d", label: "B2: Kho 3D AS/RS & 2D", icon: <Box className="h-4 w-4" />, ready: true },
-  { id: "capacity", label: "Sức chứa 4 bước", icon: <Sliders className="h-4 w-4" />, ready: true },
-  { id: "products", label: "SKU / Barcode / RFID", icon: <QrCode className="h-4 w-4" />, ready: true },
-  { id: "inbound", label: "B1: Nhập kho (01-VT)", icon: <ArrowDownToLine className="h-4 w-4" />, ready: true },
-  { id: "audit", label: "B3: Kiểm kho (IRA %)", icon: <ClipboardCheck className="h-4 w-4" />, ready: true },
-  { id: "outbound", label: "B4: Xuất kho & Cont 3D", icon: <ArrowUpFromLine className="h-4 w-4" />, ready: true },
-  { id: "eoq", label: "Máy tính EOQ & 5S", icon: <Calculator className="h-4 w-4" />, ready: true },
-  { id: "documents", label: "Bộ Chứng từ TT 200", icon: <FileText className="h-4 w-4" />, ready: false },
+const NAV_ITEMS: Array<{ id: TabId; label: string; icon: JSX.Element }> = [
+  { id: "dashboard", label: "Tổng quan KPI & ABC", icon: <LayoutDashboard className="h-4 w-4" /> },
+  { id: "warehouse3d", label: "B2: Kho 3D AS/RS & 2D", icon: <Box className="h-4 w-4" /> },
+  { id: "capacity", label: "Sức chứa 4 bước", icon: <Sliders className="h-4 w-4" /> },
+  { id: "products", label: "SKU / Barcode / RFID", icon: <QrCode className="h-4 w-4" /> },
+  { id: "inbound", label: "B1: Nhập kho (01-VT)", icon: <ArrowDownToLine className="h-4 w-4" /> },
+  { id: "audit", label: "B3: Kiểm kho (IRA %)", icon: <ClipboardCheck className="h-4 w-4" /> },
+  { id: "outbound", label: "B4: Xuất kho (02-VT)", icon: <ArrowUpFromLine className="h-4 w-4" /> },
+  { id: "container", label: "Đóng Container Lạnh 3D", icon: <Container className="h-4 w-4" /> },
+  { id: "eoq", label: "Máy tính EOQ & 5S", icon: <Calculator className="h-4 w-4" /> },
+  { id: "documents", label: "Bộ Chứng từ TT 200", icon: <FileText className="h-4 w-4" /> },
 ];
 
 export default function App() {
@@ -49,6 +54,7 @@ export default function App() {
   const [backendOnline, setBackendOnline] = useState<boolean | null>(null);
   const [resetting, setResetting] = useState(false);
   const [refreshTick, setRefreshTick] = useState(0);
+  const [selectedOutboundForCont, setSelectedOutboundForCont] = useState<number | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
   useEffect(() => {
@@ -97,25 +103,14 @@ export default function App() {
               <button
                 key={item.id}
                 onClick={() => setActiveTab(item.id)}
-                className={`flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-left text-xs font-semibold transition ${
+                className={`flex w-full items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-left text-xs font-semibold transition ${
                   active
                     ? "bg-white text-[#0F4C81] shadow-sm"
                     : "text-sky-100 hover:bg-white/10 hover:text-white"
                 }`}
               >
-                <span className="flex items-center gap-2.5">
-                  {item.icon}
-                  {item.label}
-                </span>
-                {!item.ready && (
-                  <span
-                    className={`rounded px-1.5 py-0.5 text-[9px] font-bold ${
-                      active ? "bg-sky-100 text-[#0F4C81]" : "bg-white/15 text-sky-200"
-                    }`}
-                  >
-                    Bước sau
-                  </span>
-                )}
+                {item.icon}
+                {item.label}
               </button>
             );
           })}
@@ -211,18 +206,20 @@ export default function App() {
             <OutboundPage
               refreshTick={refreshTick}
               onDataChanged={() => setRefreshTick((t) => t + 1)}
+              onGoToContainerPack={(outboundId) => {
+                setSelectedOutboundForCont(outboundId);
+                setActiveTab("container");
+              }}
+            />
+          )}
+          {activeTab === "container" && (
+            <ContainerPage
+              refreshTick={refreshTick}
+              initialOutboundId={selectedOutboundForCont}
             />
           )}
           {activeTab === "eoq" && <EoqAnalyticsPage />}
-
-          {!activeItem?.ready && (
-            <div className="rounded-2xl border border-dashed border-sky-300 bg-sky-50/50 p-10 text-center">
-              <h3 className="text-base font-bold text-[#0F4C81]">{activeItem?.label}</h3>
-              <p className="mt-2 text-sm text-slate-600">
-                API Backend cho phân hệ này đã sẵn sàng ở Step 2 và giao diện tương tác sẽ được lắp vào ở Step 4–6 theo kế hoạch HG-SDAVC.
-              </p>
-            </div>
-          )}
+          {activeTab === "documents" && <DocumentsPage refreshTick={refreshTick} />}
         </main>
       </div>
     </div>
