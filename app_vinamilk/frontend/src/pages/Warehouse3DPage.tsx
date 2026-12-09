@@ -105,7 +105,7 @@ export function Warehouse3DPage({ refreshTick, onDataChanged }: Warehouse3DPageP
     }
   };
 
-  const triggerCraneDemo = (type: "INBOUND" | "OUTBOUND") => {
+  const triggerCraneDemo = (type: "INBOUND" | "OUTBOUND" | "FULL_CYCLE") => {
     if (!mapData) return;
     const target =
       selectedLocation && (selectedLocation.zone_code === "CL" || selectedLocation.zone_code === "ST")
@@ -257,6 +257,12 @@ export function Warehouse3DPage({ refreshTick, onDataChanged }: Warehouse3DPageP
                 <option value={2}>2x</option>
               </select>
               <button
+                onClick={() => triggerCraneDemo("FULL_CYCLE")}
+                className="rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white shadow-xs hover:bg-indigo-700"
+              >
+                Demo 4 Bước (Full)
+              </button>
+              <button
                 onClick={() => triggerCraneDemo("INBOUND")}
                 className="rounded-xl bg-sky-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-sky-700"
               >
@@ -292,7 +298,17 @@ export function Warehouse3DPage({ refreshTick, onDataChanged }: Warehouse3DPageP
         <div className="rounded-xl border border-slate-200 bg-white px-4 py-2.5">
           <span className="text-[11px] font-semibold text-slate-500">Trạng thái Crane / AGV</span>
           <p className="text-sm font-bold text-emerald-700">
-            {demoTask ? `Đang mô phỏng ${demoTask.type === "INBOUND" ? "NHẬP" : "XUẤT"}` : isPlaying ? "Vận hành tự động 24/7" : "Đang tạm dừng"}
+            {demoTask
+              ? `Đang mô phỏng ${
+                  demoTask.type === "FULL_CYCLE"
+                    ? "TOÀN QUY TRÌNH 4 BƯỚC"
+                    : demoTask.type === "INBOUND"
+                      ? "NHẬP KHO"
+                      : "XUẤT KHO"
+                }`
+              : isPlaying
+                ? "Vận hành tự động 24/7"
+                : "Đang tạm dừng"}
           </p>
         </div>
       </div>

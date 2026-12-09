@@ -16,10 +16,13 @@ import { createHdpePalletGeometry, createMilkCartonStackGeometry } from "../../s
 import {
   createFlowJob,
   evaluateFlowPose,
+  FULL_CYCLE_CHIPS,
   getFlowTrajectoryPoints,
   INBOUND_CHIPS,
+  MASTER_4_STEPS,
   OUTBOUND_CHIPS,
   STAGE_LABELS_VI,
+  STAGE_TO_MASTER_STEP,
   stepFlowJob,
   type FlowJob,
   type FlowPose,
@@ -39,7 +42,7 @@ import { Zones } from "../../scene3d/components/Zones";
 export type ColorMode = "STATUS" | "ABC" | "TEMP";
 
 export interface DemoTask {
-  type: "INBOUND" | "OUTBOUND";
+  type: "INBOUND" | "OUTBOUND" | "FULL_CYCLE";
   targetLocation: WarehouseLocation | null;
   startedAt: number;
 }
@@ -73,15 +76,17 @@ function FlowPalletActor({
   speed: number;
   materials: WarehouseMaterialLibrary;
   activeFlowPoseRef: React.MutableRefObject<FlowPose | null>;
-  onStageChange: (stage: FlowStage | null, rfidFlash: boolean) => void;
+  onStageChange: (stage: FlowStage | null, rfidFlash: boolean, auditPulse: boolean) => void;
 }) {
   const groupRef = useRef<THREE.Group>(null);
   const cargoSpinRef = useRef<THREE.Group>(null);
   const wrapRef = useRef<THREE.Mesh>(null);
   const beaconRef = useRef<THREE.Mesh>(null);
+  const auditFrameRef = useRef<THREE.Mesh>(null);
   const jobRef = useRef<FlowJob | null>(null);
   const lastStageRef = useRef<FlowStage | null>(null);
   const lastRfidRef = useRef(false);
+  const lastAuditRef = useRef(false);
 
   const hdpeGeo = useMemo(() => createHdpePalletGeometry(), []);
   const cartonGeo = useMemo(() => createMilkCartonStackGeometry(), []);
@@ -98,7 +103,8 @@ function FlowPalletActor({
       activeFlowPoseRef.current = null;
       lastStageRef.current = null;
       lastRfidRef.current = false;
-      onStageChange(null, false);
+      lastAuditRef.current = false;
+      onStageChange(null, false, false);
       return;
     }
     const targetCellId = demoTask.targetLocation
@@ -111,7 +117,7 @@ function FlowPalletActor({
     );
     jobRef.current = created;
     lastStageRef.current = created.stage;
-    onStageChange(created.stage, false);
+    onStageChange(created.stage, false, false);
   }, [demoTask, replayNonce, activeFlowPoseRef, onStageChange]);
 
   useFrame(({ clock }, delta) => {
@@ -142,16 +148,28 @@ function FlowPalletActor({
       const s = 1 + Math.sin(clock.getElapsedTime() * 6) * 0.16;
       beaconRef.current.scale.set(s, s, 1);
     }
+    if (auditFrameRef.current) {
+      auditFrameRef.current.visible = pose.auditPulse;
+      const as = 1 + Math.sin(clock.getElapsedTime() * 8) * 0.05;
+      auditFrameRef.current.scale.set(as, as, as);
+    }
 
-    if (lastStageRef.current !== jobRef.current.stage || lastRfidRef.current !== pose.rfidFlash) {
+    if (
+      lastStageRef.current !== jobRef.current.stage ||
+      lastRfidRef.current !== pose.rfidFlash ||
+      lastAuditRef.current !== pose.auditPulse
+    ) {
       lastStageRef.current = jobRef.current.stage;
       lastRfidRef.current = pose.rfidFlash;
-      onStageChange(jobRef.current.stage, pose.rfidFlash);
+      lastAuditRef.current = pose.auditPulse;
+      onStageChange(jobRef.current.stage, pose.rfidFlash, pose.auditPulse);
     }
   });
 
   const targetCode = demoTask?.targetLocation?.location_code || "A01-B01-L1";
   const isInbound = demoTask?.type === "INBOUND";
+  const isFull = demoTask?.type === "FULL_CYCLE";
+  const isAuditing = lastAuditRef.current;
 
   return (
     <group ref={groupRef} visible={false}>
@@ -164,9 +182,9 @@ function FlowPalletActor({
         />
         <mesh position={[0, PALLET_SIZE.y + CARGO_SIZE.y / 2, 0]} geometry={cartonGeo} castShadow>
           <meshStandardMaterial
-            color={isInbound ? "#0ea5e9" : "#10b981"}
-            emissive={isInbound ? "#0284c7" : "#059669"}
-            emissiveIntensity={0.35}
+            color={isAuditing ? "#a855f7" : isInbound ? "#0ea5e9" : isFull ? "#6366f1" : "#10b981"}
+            emissive={isAuditing ? "#9333ea" : isInbound ? "#0284c7" : isFull ? "#4f46e5" : "#059669"}
+            emissiveIntensity={0.38}
             roughness={0.55}
           />
         </mesh>
@@ -179,20 +197,41 @@ function FlowPalletActor({
         </mesh>
       </group>
 
+      {/* Audit RFID Scan Frame when verifying inventory in Step 3 */}
+      <mesh ref={auditFrameRef} position={[0, PALLET_SIZE.y + CARGO_SIZE.y / 2, 0]} visible={false}>
+        <boxGeometry args={[CARGO_SIZE.x + 0.2, CARGO_SIZE.y + 0.25, CARGO_SIZE.z + 0.2]} />
+        <meshBasicMaterial color="#c084fc" wireframe />
+      </mesh>
+
       {/* Glowing ground/floor beacon ring so moving pallet stands out unmistakably */}
       <mesh ref={beaconRef} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]}>
         <ringGeometry args={[0.72, 0.9, 28]} />
-        <meshBasicMaterial color={isInbound ? "#38bdf8" : "#34d399"} side={THREE.DoubleSide} />
+        <meshBasicMaterial
+          color={isAuditing ? "#c084fc" : isInbound ? "#38bdf8" : isFull ? "#818cf8" : "#34d399"}
+          side={THREE.DoubleSide}
+        />
       </mesh>
 
       {demoTask && (
         <Html position={[0, 1.75, 0]} center zIndexRange={[15, 0]}>
           <div
             className={`pointer-events-none whitespace-nowrap rounded-full px-2.5 py-0.5 text-[10px] font-extrabold text-white shadow-md ring-2 ring-white ${
-              isInbound ? "bg-sky-600" : "bg-emerald-600"
+              isAuditing
+                ? "bg-purple-600"
+                : isInbound
+                  ? "bg-sky-600"
+                  : isFull
+                    ? "bg-indigo-600"
+                    : "bg-emerald-600"
             }`}
           >
-            {isInbound ? `NHẬP → ${targetCode}` : `XUẤT FEFO ${targetCode} → Cont`}
+            {isAuditing
+              ? `B3 KIỂM KHO ${targetCode} • IRA 100% ✓`
+              : isInbound
+                ? `NHẬP → ${targetCode}`
+                : isFull
+                  ? `4 BƯỚC (${targetCode} → Cont)`
+                  : `XUẤT FEFO ${targetCode} → Cont`}
           </div>
         </Html>
       )}
@@ -357,8 +396,14 @@ export function WarehouseScene3D({
     return getFlowTrajectoryPoints(demoTask.type, activeFlowCellId);
   }, [demoTask, activeFlowCellId]);
 
-  const stageChips = demoTask?.type === "OUTBOUND" ? OUTBOUND_CHIPS : INBOUND_CHIPS;
+  const stageChips =
+    demoTask?.type === "FULL_CYCLE"
+      ? FULL_CYCLE_CHIPS
+      : demoTask?.type === "OUTBOUND"
+        ? OUTBOUND_CHIPS
+        : INBOUND_CHIPS;
   const activeChipIdx = stageChips.findIndex((c) => c.stage === activeStage);
+  const activeMasterStep = activeStage ? STAGE_TO_MASTER_STEP[activeStage] : 1;
 
   return (
     <div className="relative h-[650px] w-full overflow-hidden rounded-2xl border border-slate-200 bg-[#d8e4f0] shadow-sm">
@@ -407,11 +452,17 @@ export function WarehouseScene3D({
           />
           <Labels showLabels={showLabels} levelFilter={levelFilter} />
 
-          {/* Glowing 3D Route Trajectory Line during Inbound/Outbound Demo */}
+          {/* Glowing 3D Route Trajectory Line during Inbound/Outbound/Full-Cycle Demo */}
           {trajectoryPoints && (
             <Line
               points={trajectoryPoints}
-              color={demoTask?.type === "INBOUND" ? "#0ea5e9" : "#10b981"}
+              color={
+                demoTask?.type === "INBOUND"
+                  ? "#0ea5e9"
+                  : demoTask?.type === "FULL_CYCLE"
+                    ? "#6366f1"
+                    : "#10b981"
+              }
               lineWidth={3}
               dashed
               dashSize={0.5}
@@ -447,7 +498,7 @@ export function WarehouseScene3D({
             speed={speed}
             materials={materials}
             activeFlowPoseRef={activeFlowPoseRef}
-            onStageChange={(st, flash) => {
+            onStageChange={(st, flash, _audit) => {
               setActiveStage(st);
               setRfidFlash(flash);
             }}
@@ -505,17 +556,25 @@ export function WarehouseScene3D({
         </select>
       </div>
 
-      {/* Live 6-Stage Demo Mission HUD */}
+      {/* Live 4-Step / 6-Stage Demo Mission HUD */}
       {demoTask && activeStage && (
         <div className="absolute left-3 top-16 max-w-[94%] space-y-2 rounded-xl border border-sky-200 bg-slate-900/90 p-3 text-white shadow-lg backdrop-blur-sm">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-xs font-bold">
               <span
                 className={`rounded-md px-2 py-0.5 text-[10px] uppercase ${
-                  demoTask.type === "INBOUND" ? "bg-sky-500" : "bg-emerald-500"
+                  demoTask.type === "INBOUND"
+                    ? "bg-sky-500"
+                    : demoTask.type === "FULL_CYCLE"
+                      ? "bg-indigo-500"
+                      : "bg-emerald-500"
                 }`}
               >
-                {demoTask.type === "INBOUND" ? "DEMO NHẬP KHO" : "DEMO XUẤT KHO"}
+                {demoTask.type === "INBOUND"
+                  ? "DEMO NHẬP KHO"
+                  : demoTask.type === "FULL_CYCLE"
+                    ? "QUY TRÌNH 4 BƯỚC"
+                    : "DEMO XUẤT KHO"}
               </span>
               <span>{STAGE_LABELS_VI[activeStage]}</span>
             </div>
@@ -544,6 +603,30 @@ export function WarehouseScene3D({
               </button>
             </div>
           </div>
+
+          {demoTask.type === "FULL_CYCLE" && (
+            <div className="flex flex-wrap items-center gap-1.5 border-y border-white/10 py-1.5">
+              {MASTER_4_STEPS.map((ms) => {
+                const isDone = activeStage === "SHIPPED" || ms.step < activeMasterStep;
+                const isCurrent = ms.step === activeMasterStep && activeStage !== "SHIPPED";
+                return (
+                  <span
+                    key={ms.step}
+                    className={`rounded-lg px-2.5 py-0.5 text-[10px] font-bold ${
+                      isCurrent
+                        ? "bg-sky-400 text-slate-950"
+                        : isDone
+                          ? "bg-emerald-600 text-white"
+                          : "bg-slate-800 text-slate-400"
+                    }`}
+                  >
+                    {isDone ? "✓ " : ""}
+                    {ms.label}
+                  </span>
+                );
+              })}
+            </div>
+          )}
 
           <div className="flex flex-wrap items-center gap-1">
             {stageChips.map((chip, idx) => {

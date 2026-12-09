@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   createFlowJob,
   evaluateFlowPose,
+  FULL_CYCLE_ORDER,
   getFlowTrajectoryPoints,
   INBOUND_ORDER,
   OUTBOUND_ORDER,
@@ -70,5 +71,24 @@ describe("Vinamilk 6-Stage Flow State Machine (SPEC §3.4)", () => {
 
     expect(getFlowTrajectoryPoints("INBOUND", "A01-B01-L1").length).toBeGreaterThanOrEqual(7);
     expect(getFlowTrajectoryPoints("OUTBOUND", "A05-B02-L3").length).toBeGreaterThanOrEqual(8);
+    expect(getFlowTrajectoryPoints("FULL_CYCLE", "A01-B01-L1").length).toBeGreaterThanOrEqual(15);
+  });
+
+  it("completes the continuous 4-step FULL_CYCLE through AUDIT_SCAN until SHIPPED", () => {
+    let job = createFlowJob("full-1", "FULL_CYCLE", "A02-B03-L2");
+    const visited: string[] = [job.stage];
+    let sawAuditPulse = false;
+
+    for (let i = 0; i < 100; i += 1) {
+      job = stepFlowJob(job, 0.5, 1.0);
+      if (visited[visited.length - 1] !== job.stage) visited.push(job.stage);
+      if (job.stage === "AUDIT_SCAN") {
+        sawAuditPulse = evaluateFlowPose(job).auditPulse;
+      }
+    }
+
+    expect(visited).toEqual(FULL_CYCLE_ORDER);
+    expect(sawAuditPulse).toBe(true);
+    expect(job.stage).toBe("SHIPPED");
   });
 });

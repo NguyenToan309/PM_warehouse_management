@@ -7,6 +7,7 @@ export type FlowStage =
   | "LGV_TO_PD"
   | "CRANE_STORE"
   | "STORED"
+  | "AUDIT_SCAN"
   | "CRANE_RETRIEVE"
   | "RGV_TO_PK"
   | "PICK"
@@ -15,9 +16,11 @@ export type FlowStage =
   | "LOAD_TRUCK"
   | "SHIPPED";
 
+export type FlowKind = "INBOUND" | "OUTBOUND" | "FULL_CYCLE";
+
 export interface FlowJob {
   id: string;
-  kind: "INBOUND" | "OUTBOUND";
+  kind: FlowKind;
   cellId: string;
   stage: FlowStage;
   stageT: number; // 0..1
@@ -42,15 +45,31 @@ export const OUTBOUND_ORDER: FlowStage[] = [
   "SHIPPED",
 ];
 
-// Crisp ~14-16s cycle at 1x speed so live demos feel responsive
+export const FULL_CYCLE_ORDER: FlowStage[] = [
+  "CONVEYOR_IN",
+  "RFID_SCAN",
+  "QC_WRAP",
+  "LGV_TO_PD",
+  "CRANE_STORE",
+  "AUDIT_SCAN",
+  "CRANE_RETRIEVE",
+  "RGV_TO_PK",
+  "PICK",
+  "PACK",
+  "STAGING",
+  "LOAD_TRUCK",
+  "SHIPPED",
+];
+
 export const STAGE_DURATIONS_SEC: Record<FlowStage, number> = {
   CONVEYOR_IN: 2.2,
   RFID_SCAN: 1.6,
   QC_WRAP: 2.6,
   LGV_TO_PD: 3.4,
-  CRANE_STORE: 3.8,
+  CRANE_STORE: 3.6,
   STORED: 0.01,
-  CRANE_RETRIEVE: 3.8,
+  AUDIT_SCAN: 3.2,
+  CRANE_RETRIEVE: 3.6,
   RGV_TO_PK: 2.6,
   PICK: 1.8,
   PACK: 1.8,
@@ -59,16 +78,18 @@ export const STAGE_DURATIONS_SEC: Record<FlowStage, number> = {
   SHIPPED: 0.01,
 };
 
-export function createFlowJob(
-  id: string,
-  kind: "INBOUND" | "OUTBOUND",
-  cellId: string
-): FlowJob {
+function getOrderForKind(kind: FlowKind): FlowStage[] {
+  if (kind === "INBOUND") return INBOUND_ORDER;
+  if (kind === "OUTBOUND") return OUTBOUND_ORDER;
+  return FULL_CYCLE_ORDER;
+}
+
+export function createFlowJob(id: string, kind: FlowKind, cellId: string): FlowJob {
   return {
     id,
     kind,
     cellId,
-    stage: kind === "INBOUND" ? "CONVEYOR_IN" : "CRANE_RETRIEVE",
+    stage: kind === "OUTBOUND" ? "CRANE_RETRIEVE" : "CONVEYOR_IN",
     stageT: 0,
   };
 }
@@ -77,7 +98,7 @@ export function stepFlowJob(job: FlowJob, dtSeconds: number, speed: number): Flo
   if (speed <= 0 || dtSeconds <= 0) return job;
   if (job.stage === "STORED" || job.stage === "SHIPPED") return job;
 
-  const order = job.kind === "INBOUND" ? INBOUND_ORDER : OUTBOUND_ORDER;
+  const order = getOrderForKind(job.kind);
   const idx = order.indexOf(job.stage);
   if (idx < 0) return job;
 
@@ -115,6 +136,7 @@ export interface FlowPose {
   spinAngleY: number;
   wrapScaleY: number;
   rfidFlash: boolean;
+  auditPulse: boolean;
   craneOwnedByJob: boolean;
   lgvTarget?: [number, number, number];
   rgvTargetX?: number;
@@ -129,7 +151,7 @@ function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t;
 }
 
-/** Pure pose + Follow-Cam vantage computation for 6-stage Inbound/Outbound demos. */
+/** Pure pose + Follow-Cam vantage computation for 4-step / 6-stage Inbound & Outbound demos. */
 export function evaluateFlowPose(job: FlowJob): FlowPose {
   const fallbackCell: CellLayout = CELL_BY_ID.get("A01-B01-L1")!;
   const cell = CELL_BY_ID.get(job.cellId) || fallbackCell;
@@ -143,6 +165,7 @@ export function evaluateFlowPose(job: FlowJob): FlowPose {
         spinAngleY: 0,
         wrapScaleY: 0,
         rfidFlash: false,
+        auditPulse: false,
         craneOwnedByJob: false,
         cameraHint: { position: [-23, 6.2, -16.5], target: [px + 2, 1.4, -8.8] },
         visible: true,
@@ -155,13 +178,13 @@ export function evaluateFlowPose(job: FlowJob): FlowPose {
         spinAngleY: 0,
         wrapScaleY: 0,
         rfidFlash: true,
+        auditPulse: false,
         craneOwnedByJob: false,
         cameraHint: { position: [-18.5, 4.8, -14.8], target: [-14.8, 1.5, -8.8] },
         visible: true,
       };
     }
     case "QC_WRAP": {
-      // Slide to turntable (0..0.35), then spin 2 full turns while wrapping film upward (0.35..1.0)
       const slideT = Math.min(1, t / 0.35);
       const wrapT = Math.max(0, (t - 0.35) / 0.65);
       const px = lerp(-13.2, -4.5, slideT);
@@ -170,6 +193,7 @@ export function evaluateFlowPose(job: FlowJob): FlowPose {
         spinAngleY: wrapT * Math.PI * 4,
         wrapScaleY: wrapT,
         rfidFlash: false,
+        auditPulse: false,
         craneOwnedByJob: false,
         cameraHint: { position: [-10.5, 5.2, -15.5], target: [-5.5, 1.3, -8.8] },
         visible: true,
@@ -192,6 +216,7 @@ export function evaluateFlowPose(job: FlowJob): FlowPose {
         spinAngleY: 0,
         wrapScaleY: 1,
         rfidFlash: false,
+        auditPulse: false,
         craneOwnedByJob: false,
         lgvTarget: [x, 0, z],
         cameraHint: { position: [x - 7, 9.5, z - 9.5], target: [x, 1.2, z + 1.5] },
@@ -210,10 +235,27 @@ export function evaluateFlowPose(job: FlowJob): FlowPose {
         spinAngleY: 0,
         wrapScaleY: 1,
         rfidFlash: false,
+        auditPulse: false,
         craneOwnedByJob: true,
         cameraHint: {
           position: [cell.craneX - 6.5, Math.max(6.5, py + 3.5), -11.5],
           target: [cell.x, py, cell.z],
+        },
+        visible: true,
+      };
+    }
+    case "AUDIT_SCAN": {
+      const camX = cell.sideFromCrane < 0 ? cell.craneX + 0.4 : cell.craneX - 0.4;
+      return {
+        position: [cell.x, cell.y, cell.z],
+        spinAngleY: 0,
+        wrapScaleY: 1,
+        rfidFlash: false,
+        auditPulse: true,
+        craneOwnedByJob: false,
+        cameraHint: {
+          position: [camX - 3.5, Math.max(3.5, cell.y + 3.0), cell.z - 5.5],
+          target: [cell.x, cell.y + 0.7, cell.z],
         },
         visible: true,
       };
@@ -224,6 +266,7 @@ export function evaluateFlowPose(job: FlowJob): FlowPose {
         spinAngleY: 0,
         wrapScaleY: 1,
         rfidFlash: false,
+        auditPulse: false,
         craneOwnedByJob: false,
         cameraHint: {
           position: [cell.craneX - 6.5, Math.max(6.5, cell.y + 3.5), -11.5],
@@ -243,6 +286,7 @@ export function evaluateFlowPose(job: FlowJob): FlowPose {
         spinAngleY: 0,
         wrapScaleY: 1,
         rfidFlash: false,
+        auditPulse: false,
         craneOwnedByJob: true,
         cameraHint: {
           position: [cell.craneX - 5.5, Math.max(7.5, py + 3.5), 18.5],
@@ -258,6 +302,7 @@ export function evaluateFlowPose(job: FlowJob): FlowPose {
         spinAngleY: 0,
         wrapScaleY: 1,
         rfidFlash: false,
+        auditPulse: false,
         craneOwnedByJob: false,
         rgvTargetX: x,
         cameraHint: { position: [x - 4, 7.5, 20.5], target: [x, 1.2, RGV_RAIL_Z] },
@@ -271,6 +316,7 @@ export function evaluateFlowPose(job: FlowJob): FlowPose {
         spinAngleY: 0,
         wrapScaleY: 1,
         rfidFlash: false,
+        auditPulse: false,
         craneOwnedByJob: false,
         cameraHint: { position: [-4, 7.0, 22.5], target: [x + 1, 1.2, 14.5] },
         visible: true,
@@ -283,6 +329,7 @@ export function evaluateFlowPose(job: FlowJob): FlowPose {
         spinAngleY: t * Math.PI * 2,
         wrapScaleY: 1,
         rfidFlash: false,
+        auditPulse: false,
         craneOwnedByJob: false,
         cameraHint: { position: [8.5, 7.0, 23.0], target: [x, 1.2, 14.5] },
         visible: true,
@@ -295,6 +342,7 @@ export function evaluateFlowPose(job: FlowJob): FlowPose {
         spinAngleY: 0,
         wrapScaleY: 1,
         rfidFlash: false,
+        auditPulse: false,
         craneOwnedByJob: false,
         cameraHint: { position: [21, 7.2, 24.5], target: [14.5, 1.2, 17.5] },
         visible: true,
@@ -307,6 +355,7 @@ export function evaluateFlowPose(job: FlowJob): FlowPose {
         spinAngleY: 0,
         wrapScaleY: 1,
         rfidFlash: false,
+        auditPulse: false,
         craneOwnedByJob: false,
         cameraHint: { position: [23.5, 7.0, 28.5], target: [15.0, 1.6, 20.5] },
         visible: true,
@@ -319,6 +368,7 @@ export function evaluateFlowPose(job: FlowJob): FlowPose {
         spinAngleY: 0,
         wrapScaleY: 1,
         rfidFlash: false,
+        auditPulse: false,
         craneOwnedByJob: false,
         cameraHint: { position: [24, 9.5, 32], target: [11, 2.0, 21] },
         visible: false,
@@ -327,23 +377,21 @@ export function evaluateFlowPose(job: FlowJob): FlowPose {
 }
 
 export function getFlowTrajectoryPoints(
-  kind: "INBOUND" | "OUTBOUND",
+  kind: FlowKind,
   cellId: string
 ): Array<[number, number, number]> {
   const cell = CELL_BY_ID.get(cellId) || CELL_BY_ID.get("A01-B01-L1")!;
-  if (kind === "INBOUND") {
-    return [
-      [-22.0, 0.85, -8.8],
-      [-15.0, 0.85, -8.8],
-      [-4.5, 0.85, -8.8],
-      [-4.5, 0.4, -4.6],
-      [cell.craneX, 0.4, -4.6],
-      [cell.craneX, 0.4, -1.5],
-      [cell.craneX, cell.y + 0.25, cell.z],
-      [cell.x, cell.y + 0.25, cell.z],
-    ];
-  }
-  return [
+  const inPts: Array<[number, number, number]> = [
+    [-22.0, 0.85, -8.8],
+    [-15.0, 0.85, -8.8],
+    [-4.5, 0.85, -8.8],
+    [-4.5, 0.4, -4.6],
+    [cell.craneX, 0.4, -4.6],
+    [cell.craneX, 0.4, -1.5],
+    [cell.craneX, cell.y + 0.25, cell.z],
+    [cell.x, cell.y + 0.25, cell.z],
+  ];
+  const outPts: Array<[number, number, number]> = [
     [cell.x, cell.y + 0.25, cell.z],
     [cell.craneX, cell.y + 0.25, cell.z],
     [cell.craneX, 0.4, 10.2],
@@ -354,23 +402,52 @@ export function getFlowTrajectoryPoints(
     [15.0, 0.55, 16.8],
     [15.0, 1.35, 22.4],
   ];
+
+  if (kind === "INBOUND") return inPts;
+  if (kind === "OUTBOUND") return outPts;
+  return [...inPts, ...outPts.slice(1)];
 }
 
 export const STAGE_LABELS_VI: Record<FlowStage, string> = {
-  CONVEYOR_IN: "B1: Băng chuyền nhập hàng (RC)",
-  RFID_SCAN: "B1: Quét RFID / Barcode tự động",
-  QC_WRAP: "B1: Kiểm định QC & Quấn màng co",
-  LGV_TO_PD: "B2: Robot LGV chở vào trạm P&D",
-  CRANE_STORE: "B2: Crane Exyz đưa lên kệ AS/RS",
-  STORED: "B2: Đã lưu kho an toàn",
-  CRANE_RETRIEVE: "B4: Crane Exyz lấy hàng theo FEFO",
-  RGV_TO_PK: "B4: Xe điện RGV chuyển ra PK",
-  PICK: "B4: Soạn hàng theo đơn (PK)",
-  PACK: "B4: Đóng gói & Dán nhãn (PA)",
-  STAGING: "B4: Tập kết cửa xuất / JIT (SG)",
-  LOAD_TRUCK: "B4: Xếp lên Container lạnh (SH)",
-  SHIPPED: "B4: Hoàn tất xuất kho",
+  CONVEYOR_IN: "B1: Tiếp nhận hàng tại Cửa Nhập (RC) — Lập Phiếu 01-VT",
+  RFID_SCAN: "B1: Cổng RFID tự động đọc EPC, Barcode EAN-13 & HSD",
+  QC_WRAP: "B1: Kiểm định nhiệt độ QC (2–6°C) & Quấn màng co Pallet",
+  LGV_TO_PD: "B2: Robot dẫn đường laser LGV đưa pallet tới đầu dãy kệ",
+  CRANE_STORE: "B2: Stacker Crane Exyz xếp pallet lên ô kệ AS/RS & ghi S08-DNN",
+  STORED: "B2: Đã lưu kho an toàn theo quy tắc FEFO / ABC",
+  AUDIT_SCAN: "B3: Quét RFID kiểm kho đối chiếu Sổ sách vs Thực tế (IRA % — 05-VT)",
+  CRANE_RETRIEVE: "B4: Stacker Crane lấy đúng lô hết hạn trước (FEFO) ra khỏi kệ",
+  RGV_TO_PK: "B4: Xe ray điện RGV vận chuyển nhanh ra phân khu soạn hàng",
+  PICK: "B4: Soạn hàng theo Lệnh xuất kho (PK)",
+  PACK: "B4: Đóng gói & Dán nhãn xuất khẩu (PA)",
+  STAGING: "B4: Tập kết làn JIT chờ xếp xe (SG)",
+  LOAD_TRUCK: "B4: Xếp pallet lên Container lạnh Vinamilk & Lập 02-VT / Load Plan",
+  SHIPPED: "B4: Hoàn tất quy trình khép kín Nhập → Lưu → Kiểm → Xuất kho!",
 };
+
+export const STAGE_TO_MASTER_STEP: Record<FlowStage, 1 | 2 | 3 | 4> = {
+  CONVEYOR_IN: 1,
+  RFID_SCAN: 1,
+  QC_WRAP: 1,
+  LGV_TO_PD: 2,
+  CRANE_STORE: 2,
+  STORED: 2,
+  AUDIT_SCAN: 3,
+  CRANE_RETRIEVE: 4,
+  RGV_TO_PK: 4,
+  PICK: 4,
+  PACK: 4,
+  STAGING: 4,
+  LOAD_TRUCK: 4,
+  SHIPPED: 4,
+};
+
+export const MASTER_4_STEPS = [
+  { step: 1 as const, label: "Bước 1: Nhập kho (01-VT)" },
+  { step: 2 as const, label: "Bước 2: Lưu kho AS/RS (S08-DNN)" },
+  { step: 3 as const, label: "Bước 3: Kiểm kho IRA (05-VT)" },
+  { step: 4 as const, label: "Bước 4: Xuất kho & Cont (02-VT)" },
+];
 
 export const INBOUND_CHIPS: Array<{ stage: FlowStage; short: string }> = [
   { stage: "CONVEYOR_IN", short: "1. Nhập RC" },
@@ -388,4 +465,19 @@ export const OUTBOUND_CHIPS: Array<{ stage: FlowStage; short: string }> = [
   { stage: "PACK", short: "4. Đóng gói PA" },
   { stage: "STAGING", short: "5. Tập kết JIT" },
   { stage: "LOAD_TRUCK", short: "6. Lên Cont lạnh" },
+];
+
+export const FULL_CYCLE_CHIPS: Array<{ stage: FlowStage; short: string }> = [
+  { stage: "CONVEYOR_IN", short: "1. Nhập RC" },
+  { stage: "RFID_SCAN", short: "2. RFID" },
+  { stage: "QC_WRAP", short: "3. QC Co màng" },
+  { stage: "LGV_TO_PD", short: "4. LGV" },
+  { stage: "CRANE_STORE", short: "5. Crane Cất" },
+  { stage: "AUDIT_SCAN", short: "6. Kiểm kho IRA" },
+  { stage: "CRANE_RETRIEVE", short: "7. Crane Lấy" },
+  { stage: "RGV_TO_PK", short: "8. Ray RGV" },
+  { stage: "PICK", short: "9. Soạn PK" },
+  { stage: "PACK", short: "10. Đóng gói PA" },
+  { stage: "STAGING", short: "11. Tập kết JIT" },
+  { stage: "LOAD_TRUCK", short: "12. Lên Cont Lạnh" },
 ];
