@@ -15,6 +15,7 @@ import { wmsApi } from "./api/client";
 import { DashboardPage } from "./pages/DashboardPage";
 import { EoqAnalyticsPage } from "./pages/EoqAnalyticsPage";
 import { ProductsPage } from "./pages/ProductsPage";
+import { Warehouse3DPage } from "./pages/Warehouse3DPage";
 import { WarehouseConfigPage } from "./pages/WarehouseConfigPage";
 
 type TabId =
@@ -30,7 +31,7 @@ type TabId =
 
 const NAV_ITEMS: Array<{ id: TabId; label: string; icon: JSX.Element; ready: boolean }> = [
   { id: "dashboard", label: "Tổng quan KPI & ABC", icon: <LayoutDashboard className="h-4 w-4" />, ready: true },
-  { id: "warehouse3d", label: "B2: Kho 3D AS/RS & 2D", icon: <Box className="h-4 w-4" />, ready: false },
+  { id: "warehouse3d", label: "B2: Kho 3D AS/RS & 2D", icon: <Box className="h-4 w-4" />, ready: true },
   { id: "capacity", label: "Sức chứa 4 bước", icon: <Sliders className="h-4 w-4" />, ready: true },
   { id: "products", label: "SKU / Barcode / RFID", icon: <QrCode className="h-4 w-4" />, ready: true },
   { id: "inbound", label: "B1: Nhập kho (01-VT)", icon: <ArrowDownToLine className="h-4 w-4" />, ready: false },
@@ -178,6 +179,12 @@ export default function App() {
 
         <main className="flex-1 overflow-y-auto p-6">
           {activeTab === "dashboard" && <DashboardPage refreshTick={refreshTick} />}
+          {activeTab === "warehouse3d" && (
+            <Warehouse3DPage
+              refreshTick={refreshTick}
+              onDataChanged={() => setRefreshTick((t) => t + 1)}
+            />
+          )}
           {activeTab === "capacity" && (
             <WarehouseConfigPage
               refreshTick={refreshTick}
